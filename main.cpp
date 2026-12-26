@@ -15,7 +15,7 @@
 using namespace Gdiplus;
 
 enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1, HK_ACT,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900 };
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900 };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
@@ -66,7 +66,7 @@ static void setKey() {
 static const wchar_t* PAGE = L"https://github.com/K-blip7/strekmann#last-ned";
 static const wchar_t* MUTEX = L"Local\\StrekmannEnkel";
 static int newest; static ULONGLONG checked;    // major * 1000 + minor; time of the last answer
-static bool fetching; static HANDLE mutex;
+static bool fetching, asking; static HANDLE mutex;
 static int verNum(const char* s) {              // the first "major.minor" in quotes, 0 if there is none
     int a, b; for (; (s = strchr(s, '"')); s++) if (sscanf(s, "\"%3d.%3d\"", &a, &b) == 2 && a >= 0 && b >= 0) return a * 1000 + b;
     return 0;
@@ -98,14 +98,18 @@ static std::string fetch(const wchar_t* path, size_t max) {
     if (s) WinHttpCloseHandle(s);
     return ok ? out : std::string();
 }
-static DWORD WINAPI versionThread(LPVOID) {
+static DWORD WINAPI versionThread(LPVOID asked) {  // asked: the user wants an answer, also when there is nothing new
     for (int i = 0; i < 20 && !DeleteFileW(self(L".gammel").c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND; i++) Sleep(250);   // left by an update
-    if (int v = verNum(fetch(L"/K-blip7/strekmann/main/version.h", 4096).c_str())) PostMessageW(owner, M_VERSION, v, 0);
+    int v = verNum(fetch(L"/K-blip7/strekmann/main/version.h", 4096).c_str()); if (v || asked) PostMessageW(owner, M_VERSION, v, (LPARAM)asked);
     return 0;
 }
 static void checkVersion() {                    // called every hour, asks once a day (sooner if there was no answer)
     if (checked && GetTickCount64() - checked < 24ull * 3600 * 1000) return;
     if (HANDLE t = CreateThread(0, 0, versionThread, 0, 0, 0)) CloseHandle(t);
+}
+static void askVersion() {
+    if (asking || fetching) return;
+    HANDLE t = CreateThread(0, 0, versionThread, (LPVOID)1, 0, 0); if (t) { asking = true; CloseHandle(t); }
 }
 static int fileVersion(const std::wstring& f) {
     DWORD z = 0, n = GetFileVersionInfoSizeW(f.c_str(), &z); if (!n) return 0;
@@ -147,6 +151,16 @@ static void finishUpdate(bool ok) {
     }
     if (MessageBoxW(0, L"Strekmann fikk ikke oppdatert seg selv. Den gamle versjonen virker som før.\n\nVil du åpne nedlastingssiden i stedet?", L"Strekmann", MB_YESNO | MB_ICONINFORMATION) == IDYES)
         ShellExecuteW(0, L"open", PAGE, 0, 0, SW_SHOWNORMAL);
+}
+
+static void gotVersion(int v, bool asked) {
+    if (v) { newest = v; checked = GetTickCount64(); }
+    if (!asked) return;
+    const wchar_t* T = L"Strekmann"; int mine = verNum("\"" VER_TEXT "\"");
+    if (!v) MessageBoxW(0, L"Fikk ikke sjekket om det finnes en ny versjon. Er du på nett?", T, MB_ICONINFORMATION);
+    else if (v <= mine) MessageBoxW(0, (L"Du har den nyeste versjonen (" + verText(mine) + L").").c_str(), T, MB_ICONINFORMATION);
+    else if (MessageBoxW(0, (L"Versjon " + verText(v) + L" er klar. Du har " + verText(mine) + L".\n\nVil du oppdatere og starte Strekmann på nytt?").c_str(), T, MB_YESNO | MB_ICONQUESTION) == IDYES) startUpdate();
+    asking = false;
 }
 
 static bool bounds(HWND h, Rc& o) {
@@ -295,13 +309,14 @@ static void menu() {
     AppendMenuW(m, MF_POPUP, (UINT_PTR)mc, L"Farge"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ms, L"Størrelse"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, L"Hvor aktiv han er"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mf, L"Hvor lett han faller");
     AppendMenuW(m, sim.catchMouse ? MF_CHECKED : 0, C_CATCH, L"Prøver å fange musa"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     AppendMenuW(m, autoOn() ? MF_CHECKED : 0, C_AUTO, L"Start med Windows"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mt, L"Hurtigtast for å finne på noe"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mk, L"Hurtigtast for å avslutte");
-    AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_GRAYED, 0, L"Versjon " VER_TEXT); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
+    AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_GRAYED, 0, L"Versjon " VER_TEXT); AppendMenuW(m, asking || fetching ? MF_GRAYED : 0, C_CHECK, L"Se etter ny versjon"); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
     POINT p; GetCursorPos(&p); SetForegroundWindow(owner); TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, owner, 0); PostMessageW(owner, WM_NULL, 0, 0); DestroyMenu(m);
 }
 static void command(int c) {
     if (c == C_QUIT) { DestroyWindow(hwnd); return; }
     if (c == C_PAUSE) { pause(!paused); return; }
     if (c == C_UPDATE) { startUpdate(); return; }
+    if (c == C_CHECK) { askVersion(); return; }
     if (c == C_AUTO) { setAuto(!autoOn()); return; }
     if (c == C_ANY) { if (paused) pause(false); sim.askAny(); return; }
     if (c >= C_ACT && c < C_ACT + ACTS) { if (paused) pause(false); sim.ask(acts[c - C_ACT].s, acts[c - C_ACT].v); return; }
@@ -323,7 +338,7 @@ static void command(int c) {
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == taskbarMsg && m && h == owner) { tray(NIM_ADD); return 0; }
     switch (m) {
-    case M_VERSION: newest = (int)w; checked = GetTickCount64(); return 0;
+    case M_VERSION: gotVersion((int)w, l != 0); return 0;
     case M_FETCHED: finishUpdate(w != 0); return 0;
     case WM_TIMER: if (h == owner) checkVersion(); else if (!paused) tick(); return 0;
     case M_TRAY: if (LOWORD(l) == WM_RBUTTONUP || LOWORD(l) == WM_LBUTTONUP) menu(); return 0;

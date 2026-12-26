@@ -45,12 +45,13 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Start med Windows | starter ham sammen med PC-en |
 | Hurtigtast for å finne på noe | Ctrl+Alt+S er valgt fra start |
 | Hurtigtast for å avslutte | Ctrl+Alt+Q er valgt fra start |
+| Se etter ny versjon | sjekker med en gang og tilbyr å oppdatere |
 
 Musklikk går rett gjennom ham, så han er aldri i veien for det du skal trykke på.
 
 ## Oppdatere
 
-Versjonsnummeret står nederst i menyen. Finnes det en nyere versjon, står det **★ Oppdater** øverst. Ett klikk laster den ned, bytter ut programmet og starter Strekmann på nytt. Innstillingene beholdes. Versjon 1.2 og eldre må byttes ut for hånd én gang.
+Versjonsnummeret står nederst i menyen. Finnes det en nyere versjon, står det **★ Oppdater** øverst. Ett klikk laster den ned, bytter ut programmet og starter Strekmann på nytt. Innstillingene beholdes. Vil du sjekke med en gang, velger du **Se etter ny versjon**. Versjon 1.2 og eldre må byttes ut for hånd én gang.
 
 For å se etter nye versjoner henter programmet filen `version.h` herfra omtrent én gang i døgnet. Det sender ingen opplysninger om deg, og det installerer aldri noe uten at du velger det.
 

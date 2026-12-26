@@ -50,11 +50,11 @@ struct Sim {
     double fallSpeedLimit = 1200;            // px/s of the window (scaled by H/72)
     bool catchMouse = true;
     double idle = 0, sleepAfter = 180, roamAfter = 20;
-    double bored = 10, boredBusy = 20, boredAlone = 12;  // seconds since he last played; limits while the PC is in use / left alone
-    double rest = 1;                         // how long he sits still between things (1 = normal)
+    double bored = 10, boredBusy = 10, boredAlone = 8;  // seconds since he last played; limits while the PC is in use / left alone
+    double rest = .35, drive = .7;           // how long he sits still between things, and how often he gets up again
     void setLevel(int n) {                   // calm, normal, active, very active
-        static const double L[4][3] = {{150, 40, 1.8}, {20, 12, 1}, {6, 5, .45}, {0, 0, .12}};
-        n = std::clamp(n, 0, 3); boredBusy = L[n][0]; boredAlone = L[n][1]; rest = L[n][2];
+        static const double L[4][4] = {{90, 30, 1.2, .3}, {10, 8, .35, .7}, {4, 3, .18, .8}, {0, 0, .06, .9}};
+        n = std::clamp(n, 0, 3); boredBusy = L[n][0]; boredAlone = L[n][1]; rest = L[n][2]; drive = L[n][3];
     }
     St wish = STAND; bool wishAny = false; int wishVar = -1; double wishT = 0;   // asked for from the menu (STAND = nothing)
     St nextAct = STAND; int var = 0, lastDance = -1; std::vector<St> bag;
@@ -253,7 +253,7 @@ struct Sim {
         bool roam = idle > roamAfter; auto sg = segs(w);
         if (bored > (roam ? boredAlone : boredBusy) && rnd() < .9 && planPlay(a, b)) return;
         double r = rnd();
-        double act = roam ? .85 : (gr == FLOOR ? .6 : .22);
+        double act = roam ? .85 : drive;
         if (r < act) {
             double q = rnd();
             if (gr == FLOOR && !roam) q = rnd(0, .6);
