@@ -32,6 +32,17 @@ int main() {
         if (std::fabs(s.p.v[0]) > .1 || s.lift > .01) up = false;
         s = on(w, 1, 650); s.play((St)a); for (int i = 0; i < 100; i++) s.step(D, w, -999, -999, 0); w.wins.clear(); s.step(D, w, -999, -999, 0); if (s.st != FALL) ok = false; }
       CHECK(ok, "alle aktiviteter tar slutt, og avbrytes naar vinduet lukkes"); CHECK(in, "alt han leker med holder seg inne i bildet"); CHECK(up, "staar rett opp og ned etterpaa"); }
+    { double worst = 0; int n = 0; for (int r = 0; r < 20; r++) {   // working with the mouse near the bottom of a maximised window
+        World w = base(); w.wins = {{1,{0,0,1920,1032}}}; Sim s; s.rng.seed(r); s.x = 600; s.y = 50; std::mt19937 g(r); double mx = 900, my = 900, tx = mx, ty = my, wait = 0; St o = FALL;
+        for (int i = 0; i < 60 * 900; i++) { if (i % 240 == 0) { tx = g() % 1900; ty = 800 + g() % 275; } double d = std::hypot(tx - mx, ty - my), q = d > 12 ? 12 / d : 1; mx += (tx - mx) * q; my += (ty - my) * q;
+            s.step(D, w, mx, my, 0); bool p = Sim::playing(s.st) || s.st == SLEEP; if (p && s.st != o) n++; wait = p ? 0 : wait + D; worst = std::max(worst, wait); o = s.st; } }
+      CHECK(worst < 240 && n > 20 * 12, "finner paa ting selv om musa stadig er i naerheten: %.1f i kvarteret, lengste pause %.0f s", n / 20., worst); }
+    { bool ok = true; for (int a = BALL; a <= PLANE + 1; a++) { World w = base(); Sim s = on(w, 1, 310); St want = a > PLANE ? SLEEP : (St)a; s.ask(want, want == DANCE ? 5 : -1); bool got = false; for (int i = 0; i < 240 && !got; i++) { s.step(D, w, -999, -999, 0); got = s.st == want; } if (!got || (want == DANCE && s.var != 5)) ok = false; }
+      CHECK(ok, "gjoer det han blir bedt om fra menyen");
+      std::map<int,int> n; for (int r = 0; r < 60; r++) { World w = base(); Sim s = on(w, 1, 650); s.rng.seed(r); s.askAny(); for (int i = 0; i < 240 && !Sim::playing(s.st); i++) s.step(D, w, -999, -999, 0); n[s.st]++; }
+      bool all = n.size() == 8; for (auto& k : n) if (!Sim::playing((St)k.first)) all = false; CHECK(all, "hurtigtasten gir alltid en aktivitet, og alle 8 kommer med"); }
+    { double n[4]; for (int l = 0; l < 4; l++) { int c = 0; for (int r = 0; r < 20; r++) { World w = base(); Sim s; s.rng.seed(r); s.setLevel(l); s.x = 600; s.y = 50; St o = FALL; for (int i = 0; i < 60 * 900; i++) { s.step(D, w, -999, -999, 0); if (s.st != o && (Sim::playing(s.st) || s.st == SLEEP)) c++; o = s.st; } } n[l] = c / 20.; }
+      CHECK(n[0] * 1.8 < n[1] && n[1] * 1.3 < n[2] && n[2] * 1.15 < n[3], "aktivitetsnivaa, paafunn i kvarteret: rolig %.0f, normal %.0f, aktiv %.0f, veldig aktiv %.0f", n[0], n[1], n[2], n[3]); }
     // long random run, two screens of different height, windows moving about
     std::map<std::string,int> seen; std::map<std::string,int> why; bool sane = true;
     for (int seed = 0; seed < 20; seed++) {

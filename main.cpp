@@ -14,32 +14,39 @@
 #include "version.h"
 using namespace Gdiplus;
 
-enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500 };
+enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1, HK_ACT,
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900 };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
 struct IntItem { const wchar_t* n; int v; };
 static const IntItem sizes[] = {{L"Liten",48},{L"Middels",72},{L"Stor",104},{L"Veldig stor",150}};
 static const IntItem limits[] = {{L"Lett",700},{L"Normalt",1200},{L"Holder seg godt fast",2200}};
+static const IntItem levels[] = {{L"Rolig",0},{L"Normal",1},{L"Aktiv",2},{L"Veldig aktiv",3}};
 static const IntItem keys[] = {{L"Ctrl+Alt+Q",'Q'},{L"Ctrl+Alt+X",'X'},{L"Ctrl+Alt+F12",VK_F12},{L"Ingen",0}};
 
+static const IntItem akeys[] = {{L"Ctrl+Alt+S",'S'},{L"Ctrl+Alt+D",'D'},{L"Ctrl+Alt+F11",VK_F11},{L"Ingen",0}};   // makes him do something
+struct ActItem { const wchar_t* n; St s; int v; };
+static const ActItem acts[] = {{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Lag mat",COOK,-1},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
+    {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5}};
+static const int ACTS = sizeof acts / sizeof *acts;
+
 static HINSTANCE hi; static HWND hwnd, owner; static Sim sim; static World world;
-static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q'; static bool quitting, paused, shown = true, hotkeyOk = true;
+static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q', akey = 'S', level = 1; static bool quitting, paused, shown = true, hotkeyOk = true, akeyOk = true;
 static std::wstring ini; static UINT taskbarMsg; static HICON icon;
 static HDC mem; static HBITMAP dib; static void* bits; static int cw, ch;
 static LARGE_INTEGER freq, prevT; static double enumAge = 9, topAge = 0;
 
 static void save() {
     auto w = [](const wchar_t* k, int v) { WritePrivateProfileStringW(L"Strekmann", k, std::to_wstring(v).c_str(), ini.c_str()); };
-    w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"FangMusa", sim.catchMouse);
+    w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"HurtigtastFinnPaa", akey); w(L"Aktivitet", level); w(L"FangMusa", sim.catchMouse);
 }
 static void load() {
     wchar_t p[MAX_PATH]; SHGetFolderPathW(0, CSIDL_APPDATA, 0, 0, p);
     ini = std::wstring(p) + L"\\Strekmann"; CreateDirectoryW(ini.c_str(), 0); ini += L"\\innstillinger.ini";
     auto r = [](const wchar_t* k, int d) { return (int)GetPrivateProfileIntW(L"Strekmann", k, d, ini.c_str()); };
     color = r(L"Farge", color) & 0xFFFFFF; size_ = std::clamp(r(L"Storrelse", 72), 30, 300);
-    limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); sim.catchMouse = r(L"FangMusa", 1) != 0;
+    limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); akey = r(L"HurtigtastFinnPaa", 'S'); level = std::clamp(r(L"Aktivitet", 1), 0, 3); sim.setLevel(level); sim.catchMouse = r(L"FangMusa", 1) != 0;
 }
 static const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static bool autoOn() { return RegGetValueW(HKEY_CURRENT_USER, RUNKEY, L"Strekmann", RRF_RT_REG_SZ, 0, 0, 0) == ERROR_SUCCESS; }
@@ -51,6 +58,8 @@ static void setAuto(bool on) {
 static void setKey() {
     UnregisterHotKey(hwnd, HK);
     hotkeyOk = !key_ || RegisterHotKey(hwnd, HK, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, key_);
+    UnregisterHotKey(hwnd, HK_ACT);
+    akeyOk = !akey || RegisterHotKey(hwnd, HK_ACT, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, akey);
 }
 
 // ---- newer version? version.h is read from GitHub once a day; the program itself is fetched only when the user asks ----
@@ -267,7 +276,7 @@ static void pause(bool on) {
     else { QueryPerformanceCounter(&prevT); enumAge = 9; sim.haveMouse = false; SetTimer(hwnd, 1, 15, 0); }
 }
 static void menu() {
-    HMENU m = CreatePopupMenu(), mc = CreatePopupMenu(), ms = CreatePopupMenu(), mf = CreatePopupMenu(), mk = CreatePopupMenu();
+    HMENU m = CreatePopupMenu(), mc = CreatePopupMenu(), ms = CreatePopupMenu(), mf = CreatePopupMenu(), mk = CreatePopupMenu(), ma = CreatePopupMenu(), mt = CreatePopupMenu(), ml = CreatePopupMenu();
     bool std_ = false; for (int i = 0; i < 9; i++) { bool on = cols[i].c == color; std_ |= on; AppendMenuW(mc, on ? MF_CHECKED : 0, C_COL + i, cols[i].n); }
     AppendMenuW(mc, MF_SEPARATOR, 0, 0); AppendMenuW(mc, std_ ? 0 : MF_CHECKED, C_CUSTOM, L"Velg egen farge…");
     for (int i = 0; i < 4; i++) AppendMenuW(ms, sizes[i].v == size_ ? MF_CHECKED : 0, C_SIZE + i, sizes[i].n);
@@ -277,10 +286,15 @@ static void menu() {
         std::wstring n = fetching ? L"Laster ned versjon " + verText(newest) + L"…" : L"★ Oppdater til versjon " + verText(newest) + L" og start på nytt";
         AppendMenuW(m, fetching ? MF_GRAYED : 0, C_UPDATE, n.c_str()); SetMenuDefaultItem(m, C_UPDATE, FALSE); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     }
+    for (int i = 0; i < 4; i++) AppendMenuW(ml, levels[i].v == level ? MF_CHECKED : 0, C_LEVEL + i, levels[i].n);
+    std::wstring any = L"Finn på noe"; for (int i = 0; i < 4; i++) { AppendMenuW(mt, akeys[i].v == akey ? MF_CHECKED : 0, C_AKEY + i, akeys[i].n); if (akey && akeyOk && akeys[i].v == akey) any += std::wstring(L"\t") + akeys[i].n; }
+    AppendMenuW(ma, 0, C_ANY, any.c_str()); AppendMenuW(ma, MF_SEPARATOR, 0, 0);
+    for (int i = 0; i < ACTS; i++) { if (i && acts[i].s == DANCE && acts[i - 1].s != DANCE) AppendMenuW(ma, MF_SEPARATOR, 0, 0); AppendMenuW(ma, 0, C_ACT + i, acts[i].n); }
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)ma, L"Gjør noe nå");
     AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, L"Pause (gjem ham)"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)mc, L"Farge"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ms, L"Størrelse"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mf, L"Hvor lett han faller");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)mc, L"Farge"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ms, L"Størrelse"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, L"Hvor aktiv han er"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mf, L"Hvor lett han faller");
     AppendMenuW(m, sim.catchMouse ? MF_CHECKED : 0, C_CATCH, L"Prøver å fange musa"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
-    AppendMenuW(m, autoOn() ? MF_CHECKED : 0, C_AUTO, L"Start med Windows"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mk, L"Hurtigtast for å avslutte");
+    AppendMenuW(m, autoOn() ? MF_CHECKED : 0, C_AUTO, L"Start med Windows"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mt, L"Hurtigtast for å finne på noe"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mk, L"Hurtigtast for å avslutte");
     AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_GRAYED, 0, L"Versjon " VER_TEXT); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
     POINT p; GetCursorPos(&p); SetForegroundWindow(owner); TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, owner, 0); PostMessageW(owner, WM_NULL, 0, 0); DestroyMenu(m);
 }
@@ -289,15 +303,18 @@ static void command(int c) {
     if (c == C_PAUSE) { pause(!paused); return; }
     if (c == C_UPDATE) { startUpdate(); return; }
     if (c == C_AUTO) { setAuto(!autoOn()); return; }
+    if (c == C_ANY) { if (paused) pause(false); sim.askAny(); return; }
+    if (c >= C_ACT && c < C_ACT + ACTS) { if (paused) pause(false); sim.ask(acts[c - C_ACT].s, acts[c - C_ACT].v); return; }
     if (c == C_CATCH) sim.catchMouse = !sim.catchMouse;
     else if (c == C_CUSTOM) {
         static COLORREF cust[16]; CHOOSECOLORW cc{}; cc.lStructSize = sizeof cc; cc.hwndOwner = owner; cc.rgbResult = color; cc.lpCustColors = cust; cc.Flags = CC_FULLOPEN | CC_RGBINIT;
         if (ChooseColorW(&cc)) color = cc.rgbResult; if (quitting) return;
     }
-    else if (c >= C_KEY && c < C_KEY + 4) {
-        key_ = keys[c - C_KEY].v; setKey();
-        if (!hotkeyOk) MessageBoxW(0, L"Den hurtigtasten er allerede i bruk av et annet program. Velg en annen.", L"Strekmann", MB_ICONINFORMATION);
+    else if ((c >= C_KEY && c < C_KEY + 4) || (c >= C_AKEY && c < C_AKEY + 4)) {
+        bool act = c >= C_AKEY; if (act) akey = akeys[c - C_AKEY].v; else key_ = keys[c - C_KEY].v;
+        setKey(); if (!(act ? akeyOk : hotkeyOk)) MessageBoxW(0, L"Den hurtigtasten er allerede i bruk av et annet program. Velg en annen.", L"Strekmann", MB_ICONINFORMATION);
     }
+    else if (c >= C_LEVEL && c < C_LEVEL + 4) { level = levels[c - C_LEVEL].v; sim.setLevel(level); }
     else if (c >= C_FALL && c < C_FALL + 3) limit_ = limits[c - C_FALL].v;
     else if (c >= C_SIZE && c < C_SIZE + 4) size_ = sizes[c - C_SIZE].v;
     else if (c >= C_COL && c < C_COL + 9) color = cols[c - C_COL].c;
@@ -311,7 +328,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_TIMER: if (h == owner) checkVersion(); else if (!paused) tick(); return 0;
     case M_TRAY: if (LOWORD(l) == WM_RBUTTONUP || LOWORD(l) == WM_LBUTTONUP) menu(); return 0;
     case WM_COMMAND: command(LOWORD(w)); return 0;
-    case WM_HOTKEY: DestroyWindow(h); return 0;
+    case WM_HOTKEY: if (w == HK_ACT) command(C_ANY); else DestroyWindow(h); return 0;
     case WM_NCHITTEST: return HTTRANSPARENT;
     case WM_DESTROY: if (h == hwnd) { quitting = true; KillTimer(h, 1); EndMenu(); tray(NIM_DELETE); PostQuitMessage(0); } return 0;
     case WM_ENDSESSION: if (w && h == owner) tray(NIM_DELETE); return 0;

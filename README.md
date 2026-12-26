@@ -16,7 +16,7 @@ Programmet er ikke digitalt signert, så Windows kan vise en advarsel første ga
 
 ## Når han kjeder seg
 
-Får han være i fred en stund, finner han på noe selv:
+Omtrent hvert halve minutt finner han på noe selv, og du kan velge om han skal være roligere eller mer aktiv. Du kan også be ham om det når som helst: trykk **Ctrl+Alt+S**, så finner han på noe tilfeldig, eller velg selv under **Gjør noe nå** i menyen:
 
 - spretter med ball
 - løper, hopper og slår salto
@@ -35,11 +35,14 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 
 | Valg | Hva det gjør |
 |---|---|
+| Gjør noe nå | ber ham gjøre en bestemt ting med en gang |
 | Pause | gjemmer ham til du slår det av igjen |
 | Farge og Størrelse | ni farger eller din egen, og fire størrelser |
+| Hvor aktiv han er | rolig, normal, aktiv eller veldig aktiv |
 | Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
 | Prøver å fange musa | slår musejakten av eller på |
 | Start med Windows | starter ham sammen med PC-en |
+| Hurtigtast for å finne på noe | Ctrl+Alt+S er valgt fra start |
 | Hurtigtast for å avslutte | Ctrl+Alt+Q er valgt fra start |
 
 Musklikk går rett gjennom ham, så han er aldri i veien for det du skal trykke på.

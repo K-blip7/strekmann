@@ -50,7 +50,13 @@ struct Sim {
     double fallSpeedLimit = 1200;            // px/s of the window (scaled by H/72)
     bool catchMouse = true;
     double idle = 0, sleepAfter = 180, roamAfter = 20;
-    double bored = 0, boredBusy = 45, boredAlone = 12;   // seconds without excitement; limits while the PC is in use / left alone
+    double bored = 10, boredBusy = 20, boredAlone = 12;  // seconds since he last played; limits while the PC is in use / left alone
+    double rest = 1;                         // how long he sits still between things (1 = normal)
+    void setLevel(int n) {                   // calm, normal, active, very active
+        static const double L[4][3] = {{150, 40, 1.8}, {20, 12, 1}, {6, 5, .45}, {0, 0, .12}};
+        n = std::clamp(n, 0, 3); boredBusy = L[n][0]; boredAlone = L[n][1]; rest = L[n][2];
+    }
+    St wish = STAND; bool wishAny = false; int wishVar = -1; double wishT = 0;   // asked for from the menu (STAND = nothing)
     St nextAct = STAND; int var = 0, lastDance = -1; std::vector<St> bag;
     double lift = 0, spin = 0;               // off the ground (in H) and turned round while playing
     std::string reason = "start";
@@ -122,7 +128,7 @@ struct Sim {
     void fall(const char* why, double ivx = 0, double ivy = 0) {
         reason = why; falls++;
         ignore = (gr == TOP || gr == SIDE) ? win : 0; ignoreT = .45;
-        gr = AIR; win = 0; vx = ivx; vy = ivy; target = 0; grabbing = false; plan = 0; bored = 0;
+        gr = AIR; win = 0; vx = ivx; vy = ivy; target = 0; grabbing = false; plan = 0;
         go(FALL);
     }
     void attach(const World& w, Gr g, intptr_t id) {
@@ -190,24 +196,35 @@ struct Sim {
     }
     static bool playing(St s) { return s >= BALL; }
     // every activity comes once before any is repeated; those without room wait
-    bool planPlay(double a, double b) {
+    bool planPlay(double a, double b, bool nap = true) {
         if (bag.empty()) { bag = {BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, SLEEP}; std::shuffle(bag.begin(), bag.end(), rng); }
         for (size_t i = 0; i < bag.size(); i++) {
+            if (bag[i] == SLEEP && !nap) continue;
             double m = room(bag[i]) * H; if (b - a < 2 * m + 4) continue;
             nextAct = bag[i]; bag.erase(bag.begin() + i);
             walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3; return true;
         }
         bag.clear(); return false;
     }
+    void ask(St s, int v = -1) { wish = s; wishAny = false; wishVar = v; wishT = 20; }
+    void askAny() { wish = STAND; wishAny = true; wishVar = -1; wishT = 20; }   // whatever he likes, but no nap
+    void grantWish(const World& w, double dt) {              // as soon as he has both feet on the ground and room for it
+        if (wish == STAND && !wishAny) return;
+        if ((wishT -= dt) < 0) { wish = STAND; wishAny = false; wishVar = -1; return; }
+        double a, b, m = wishAny ? 0 : room(wish) * H;
+        if ((gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || !span(w, a, b) || b - a < 2 * m + 4) return;
+        if (wishAny) { if (planPlay(a, b, false)) wishAny = false; return; }
+        nextAct = wish; wish = STAND; walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3;
+    }
     void play(St s) {
-        bored = 0;
+        bored = 0; int v = wishVar; wishVar = -1;
         switch (s) {
         case BALL: go(s, 3.1 * 4); break;
         case RUN: tx = x; go(s, rnd(5, 9)); break;
         case HOP: go(s, .8 * 9); break;
         case ROPE: go(s, .62 * 18); break;
         case SING: go(s, rnd(8, 13)); break;
-        case DANCE: do var = (int)(rnd() * DANCES) % DANCES; while (var == lastDance); lastDance = var; go(s, var == 5 ? 12.8 : 9.6); break;   // macarena: two whole rounds
+        case DANCE: do var = (int)(rnd() * DANCES) % DANCES; while (var == lastDance); if (v >= 0) var = v; lastDance = var; go(s, var == 5 ? 12.8 : 9.6); break;   // macarena: two whole rounds
         case COOK: go(s, 13); break;
         case PLANE: var = face > 0 ? 1 : -1; go(s, 4.4 * 3); break;
         default: go(SLEEP, rnd(12, 25)); break;   // a nap
@@ -219,7 +236,7 @@ struct Sim {
         double a, b; if (!span(w, a, b)) { fall("no-support"); return; }
         if (idle > sleepAfter) { go(SLEEP); return; }
         bool roam = idle > roamAfter; auto sg = segs(w);
-        if (bored > (roam ? boredAlone : boredBusy) && rnd() < .7 && planPlay(a, b)) return;
+        if (bored > (roam ? boredAlone : boredBusy) && rnd() < .9 && planPlay(a, b)) return;
         double r = rnd();
         double act = roam ? .85 : (gr == FLOOR ? .6 : .22);
         if (r < act) {
@@ -232,7 +249,7 @@ struct Sim {
             if (hi > lo) { walkTo(std::clamp(x + (rnd() < .5 ? -1 : 1) * rnd(1.5, 9) * H, lo, hi)); return; }
         }
         if (r > .93) go(STAND, rnd(1.5, 4));
-        else go(SIT, roam ? rnd(3, 7) : rnd(8, 25));
+        else go(SIT, (roam ? rnd(3, 7) : rnd(8, 25)) * rest);
     }
 
     // ---- step ----
@@ -285,10 +302,11 @@ struct Sim {
             if (std::fabs(dx) < 4 * H && up > -.1 * H && up < 3 * H) {
                 if (std::fabs(dx) > 3) face = dx > 0 ? 1 : -1;
                 if (catchMouse && rnd() < .6) go(CHASE); else go(WAVE, 1.8);
-                coolMouse = rnd(12, 30); bored = 0;
+                coolMouse = rnd(12, 30);
             }
         }
 
+        grantWish(w, dt);
         switch (st) {
         case SIT: case STAND: case WAVE:
             if (t > dur) decide(w); break;
@@ -307,7 +325,7 @@ struct Sim {
             double s = std::min(std::fabs(d), sp * pdt); x += s * (d > 0 ? 1 : -1); phase += pdt * 9;
             double a, b;
             if (!span(w, a, b)) { fall("no-room"); break; }
-            if (rnd() < pdt / 45) { go(STUMBLE, .45); break; }
+            if (plan != 3 && rnd() < pdt / 45) { go(STUMBLE, .45); break; }
             if (std::fabs(tx - x) < 1.5) arrive(w);
             break; }
         case STUMBLE:
@@ -380,7 +398,7 @@ struct Sim {
             if (planId == 0) { jumpTo(jx, jy, 0); return; }
             for (auto& s : segs(w)) if (s.id == planId && jx >= s.l && jx <= s.r && std::fabs(s.y - jy) < 4) { jumpTo(jx, s.y, planId); return; }
         }
-        if (rnd() < .5) go(SIT, idle > roamAfter ? rnd(3, 6) : rnd(8, 25)); else decide(w);
+        if (rnd() < .5) go(SIT, (idle > roamAfter ? rnd(3, 6) : rnd(8, 25)) * rest); else decide(w);
     }
 
     void air(double dt, const World& w) {
