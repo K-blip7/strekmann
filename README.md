@@ -47,6 +47,7 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Start med Windows | starter ham sammen med PC-en |
 | Oppdater automatisk | installerer nye versjoner av seg selv når han starter. Er av fra start |
 | Hurtigtast for å finne på noe | Ctrl+Alt+S er valgt fra start |
+| Hurtigtast for pause | Ctrl+Alt+P er valgt fra start. Samme tast henter ham fram igjen |
 | Hurtigtast for å avslutte | Ctrl+Alt+Q er valgt fra start |
 | Se etter ny versjon | sjekker med en gang og tilbyr å oppdatere |
 
