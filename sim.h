@@ -15,9 +15,9 @@ struct World { std::vector<Win> wins; std::vector<Mon> mons; };
 
 enum St { SIT, STAND, WALK, CLIMB, JUMP, FALL, SPLAT, CROUCH, SLEEP, WAVE, CHASE, HANG, STUMBLE, LADDER,
           BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ,
-          BALLOONS, CAR, SKI, BOARD, MAGIC, STATES };         // the last five come with a speech bubble   // things he does when he is bored
+          BALLOONS, CAR, SKI, BOARD, MAGIC, DRAW, STATES };   // the last six come with a speech bubble   // things he does when he is bored
 static const char* stName[] = {"SIT","STAND","WALK","CLIMB","JUMP","FALL","SPLAT","CROUCH","SLEEP","WAVE","CHASE","HANG","STUMBLE","LADDER",
-    "BALL","RUN","HOP","ROPE","SING","DANCE","COOK","PLANE","BREAD","CAKE","WORK","READ","BALLOONS","CAR","SKI","BOARD","MAGIC"};
+    "BALL","RUN","HOP","ROPE","SING","DANCE","COOK","PLANE","BREAD","CAKE","WORK","READ","BALLOONS","CAR","SKI","BOARD","MAGIC","DRAW"};
 enum Gr { AIR, FLOOR, TOP, SIDE, MOUSE, RUNGS };
 
 struct Pose {
@@ -40,8 +40,9 @@ static const double UP = 1.75, DOWN = 1.15; // how far the picture reaches above
 static const int DANCES = 6;                // disco, twist, can-can, robot, halling, macarena
 
 // what he says; the user can replace each list
-static const int TALKS = STATES - BALLOONS;
-static const wchar_t* talkName[TALKS] = {L"Ballonger", L"Bil", L"Ski", L"Snowboard", L"Trylling"};
+static const int TALKS = STATES - BALLOONS + 1;          // drawing has two lists: before, and when the animal wakes up
+static const wchar_t* talkName[TALKS] = {L"Ballonger", L"Bil", L"Ski", L"Snowboard", L"Trylling", L"Tavle", L"Tavle: dyret våkner"};
+enum { PIG, ELEPHANT, DOG, HEN, BEASTS };    // what he draws on the board
 typedef std::vector<std::wstring> Texts;
 static Texts standardTexts(int k) {
     static const Texts T[TALKS] = {
@@ -49,7 +50,9 @@ static Texts standardTexts(int k) {
         {L"Tut tut!", L"Hvem vil sitte på?", L"Snart framme!", L"Jeg har nesten lappen!", L"Fin dag for en kjøretur!"},
         {L"Heia Norge!", L"Ut på tur, aldri sur!", L"Har noen husket kvikklunsj?", L"Så du det hoppet?", L"Perfekt føre i dag!"},
         {L"Se på dette trikset!", L"Ny personlig rekord!", L"Jeg lander alltid! Nesten.", L"Wohoo!", L"Hvem trenger skiheis?"},
-        {L"Abrakadabra!", L"Simsalabim!", L"Ta-da!", L"Hvor kom den fra?", L"Ingenting i ermene!"}};
+        {L"Abrakadabra!", L"Simsalabim!", L"Ta-da!", L"Hvor kom den fra?", L"Ingenting i ermene!"},
+        {L"Nå skal du få se!", L"Jeg er en stor kunstner!", L"Hva skal jeg tegne i dag?", L"Kunst er lett!", L"Følg godt med nå!"},
+        {L"Oi! Den lever!", L"Dette var ikke planen!", L"Hjelp!", L"Jeg tegner visst litt for bra!", L"Hei på deg! Snill, sant?"}};
     return T[k];
 }
 
@@ -253,7 +256,7 @@ struct Sim {
 
     // ---- boredom ----
     static double room(St s) {               // free space needed on each side
-        switch (s) { case RUN: return 1.6; case COOK: return .95; case BREAD: case CAKE: case WORK: case MAGIC: return 1.05; case CAR: return 2.2; case SKI: case BOARD: return 2; case BALLOONS: return .6; case SLEEP: return .8; case DANCE: return .6; case HOP: return .35; default: return .5; }
+        switch (s) { case RUN: return 1.6; case COOK: return .95; case BREAD: case CAKE: case WORK: case MAGIC: return 1.05; case CAR: return 2.2; case SKI: case BOARD: return 2; case DRAW: return 2.6; case BALLOONS: return .6; case SLEEP: return .8; case DANCE: return .6; case HOP: return .35; default: return .5; }
     }
     static bool playing(St s) { return s >= BALL; }
     // every activity comes once before any is repeated; those without room wait
@@ -263,20 +266,100 @@ struct Sim {
         int n = (int)T.size(), i = (int)(rnd() * n) % n; if (i == lastText[k]) i = (i + 1) % n;     // never the same twice in a row
         lastText[k] = i; bubble = T[i]; bubbleT = 0; bubbleDur = std::clamp(2.6 + .06 * bubble.size(), 3.0, 6.0);
     }
+    // ---- the board: he draws an animal, it comes alive and does its own thing, and jumps back in ----
+    // Places are in H from where he began, positive towards the board. "act" is the time since the animal was let loose.
+    static constexpr double BX = .85, DRAW0 = 2.2, DRAW1 = 7.4, WAKE = 8.1, LANDED = 8.9;
+    int lastBeast = -1, fin = 0; double stage = 0, dirS = 1, manU = 0, manV = 0, act = 0; bool beastSays = false;
+    struct Shape { bool oval; std::vector<Pt> p; uint32_t c; double w; };     // oval: centre, radii
+    static double kf(double a, std::initializer_list<Pt> k) {                 // place at time a from {time, place}
+        const Pt* p = k.begin(); if (a <= p->x) return p->y;
+        for (; p + 1 != k.end(); p++) if (a < p[1].x) return p->y + (p[1].y - p->y) * ease((a - p->x) / (p[1].x - p->x));
+        return p->y;
+    }
+    double homeT() const { return var == PIG ? 10.6 : var == ELEPHANT ? 10 : var == DOG ? 10.2 : 11.6; }   // when it jumps back into the board
+    bool erased() const { return var == PIG && fin % 3 == 2; }
+    double manAt(double a) const {
+        switch (var) {
+        case PIG: if (a < 7.2) return kf(a, {{0,-.7},{.9,-2.1},{1.5,-2.1},{2.1,-.9},{3.3,2.1},{3.7,2.1},{4.3,.9},{5.4,-2.1},{5.7,-2.1},{6.3,-.9},{7.2,erased() ? .45 : 1.0}});
+            return fin % 3 == 0 ? kf(a, {{7.65,1.0},{8.1,1.9},{10.4,1.9},{11.2,1.6}}) : fin % 3 == 1 ? 1.0 : .45;
+        case ELEPHANT: return kf(a, {{.2,-.7},{1,-1.5},{1.6,-1.5},{2.2,-1.75},{4,-1.75},{4.6,-1.95}});
+        case HEN: return kf(a, {{4.5,-.7},{5.3,-.4},{7.9,-.4},{9.2,-1.9},{9.7,-1.9},{11,-.6}});
+        default: return -.7; }
+    }
+    double beastAt(double a) const {
+        switch (var) {
+        case PIG: if (a < 6.6) return kf(a, {{.2,1.6},{1.8,-1.5},{2.1,-2},{2.5,-2},{3.9,1.5},{4.3,2},{4.6,2},{5.9,-1.5},{6.3,-2},{6.6,-2}});
+            return fin % 3 == 0 ? kf(a, {{6.6,-2},{7.7,.6},{8.1,.75}}) : fin % 3 == 1 ? kf(a, {{6.6,-2},{7.7,.42}}) : kf(a, {{6.6,-2},{7.8,-.2}});
+        case ELEPHANT: return kf(a, {{0,1.6},{1.2,.3},{9.3,.3},{10,.5}});
+        case DOG: return kf(a, {{0,1.6},{1,.1},{1.6,.1},{2.6,-1.95},{2.8,-1.95},{3.8,-1.15},{4.8,-1.15},{6.2,2},{6.7,2},{8,-.15}});
+        default: return kf(a, {{0,1.6},{1.5,.9},{2.1,.9},{3.1,.25},{4.5,.25},{5.5,1.35}}); }
+    }
+    bool jumps(double a, double& u) const { if (var == PIG) for (double j : {1.5, 3.7, 5.7}) if (a > j && a < j + .6) { u = (a - j) / .6; return true; } return false; }    // over the pig
+    double spray() const { if (var != ELEPHANT) return -1; for (Pt k : {Pt{1.7, 3.2}, Pt{4.1, 5.5}, Pt{6.6, 9}}) if (act > k.x && act < k.y) return std::min({(act - k.x) / .4, (k.y - act) / .3, 1.0}); return -1; }
+    // the animal in its own coordinates: x forward, y up; run is the phase of its legs, k what it is doing (trunk up, tail, wing)
+    static std::vector<Shape> beast(int b, double run, double amp, double k, double T) {
+        std::vector<Shape> o; auto ov = [&](double x, double y, double rx, double ry, uint32_t c) { o.push_back({true, {{x, y}, {rx, ry}}, c, 0}); }; auto ln = [&](std::vector<Pt> p, uint32_t c, double w) { o.push_back({false, std::move(p), c, w}); };
+        auto legs = [&](double x0, double x1, double h, double w, uint32_t c) { int i = 0; for (double x : {x0, x0 + .07, x1 - .07, x1}) { double a = amp * std::sin(run + (i % 2 ? PI : 0) + (i > 1 ? 1 : 0)); ln({{x, h}, {x + .5 * h * a, w * .5 + h * .06 * std::fabs(a)}}, c, w); i++; } };
+        const uint32_t EYE = 0x24272C;
+        switch (b) {
+        case PIG: legs(-.15, .15, .17, .06, 0xE27F9A); ov(0, .27, .235, .16, 0xF7A8BC);
+            { std::vector<Pt> q; for (int i = 0; i <= 14; i++) { double u = i / 14.; q.push_back({-.23 - .1 * u + .025 * std::sin(u * 12), .3 + .03 * std::cos(u * 12) + .03 * std::sin(T * 9) * u}); } ln(q, 0xE27F9A, .024); }
+            ln({{.17, .44}, {.15, .53}, {.23, .47}}, 0xE27F9A, .045); ov(.24, .37, .13, .12, 0xF7A8BC); ln({{.27, .47}, {.3, .54}, {.34, .45}}, 0xE27F9A, .045);
+            ov(.355, .345, .05, .045, 0xE27F9A); ov(.345, .345, .009, .014, EYE); ov(.37, .345, .009, .014, EYE); ov(.27, .4, .015, .018, EYE); break;
+        case ELEPHANT: { const uint32_t G1 = 0x9FB0C2, G2 = 0x8596AA; legs(-.24, .24, .32, .12, G2); ln({{-.38, .55}, {-.45, .4 + .02 * std::sin(T * 5)}, {-.44, .3}}, G2, .025); ov(0, .5, .39, .26, G1); ov(.4, .66, .19, .18, G1);
+            std::vector<Pt> q; double x = .55, y = .62, a = -1.45 + 1.0 * k; for (int i = 0; i <= 9; i++) { q.push_back({x, y}); x += .048 * std::cos(a); y += .048 * std::sin(a); a += .06 + .17 * k + (1 - k) * .05 * std::sin(T * 2 + i * .5); }
+            ln(q, G1, .085); ln({{.5, .53}, {.58, .49}, {.62, .52}}, 0xFCFCFA, .03); ov(.3, .66, .13 + .015 * std::sin(T * 4), .17, G2); ov(.47, .7, .017, .02, EYE); break; }
+        case DOG: { const uint32_t B1 = 0xCB9152, B2 = 0x8A5A2E; legs(-.17, .15, .22, .05, B1); ln({{-.2, .34}, {-.29, .42}, {-.31 + .07 * std::sin(T * 17) * k, .52}}, B1, .045); ov(-.02, .3, .22, .1, B1); ln({{.13, .34}, {.22, .45}}, B1, .11);
+            ov(.24, .48, .105, .095, B1); ov(.345, .45, .07, .045, B1); ov(.405, .47, .023, .02, EYE); ln({{.18, .55}, {.13, .46}, {.14, .38}}, B2, .06); ov(.275, .5, .015, .018, EYE); if (k > .5) ln({{.35, .41}, {.355, .36 + .01 * std::sin(T * 17)}}, 0xE8697F, .03); break; }
+        case HEN: { const uint32_t C1 = 0xC97A3C, C2 = 0x9E5727, Y = 0xF2A92B; for (int i = 0; i < 2; i++) { double a = amp * std::sin(run + i * PI) * .06; ln({{-.02 + i * .05, .13}, {-.02 + i * .05 + a, 0}, {.03 + i * .05 + a, 0}}, Y, .02); }
+            ln({{-.12, .27}, {-.24, .4}}, C2, .06); ln({{-.12, .25}, {-.27, .33}}, C2, .06); ov(0, .23, .165, .125, C1); double hx = .16 + .06 * std::max(0.0, -k), hy = .42 - .28 * std::max(0.0, -k); ln({{.1, .28}, {hx - .01, hy - .02}}, C1, .1);
+            ov(hx - .03, hy + .075, .025, .03, 0xE0402F); ov(hx + .015, hy + .085, .025, .03, 0xE0402F); ov(hx, hy, .07, .07, C1); ln({{hx + .07, hy}, {hx + .115, hy - .015}}, Y, .035); ov(hx + .055, hy - .05, .018, .028, 0xE0402F); ov(hx + .025, hy + .015, .012, .014, EYE);
+            double f = std::max(0.0, k) * std::sin(T * 26); ln({{.05, .26}, {-.04, .2 + .1 * f}, {-.1, .24 + .16 * f}}, C2, .07); break; }
+        default: ln({{-.01, .05}, {-.01, 0}}, 0xF2A92B, .012); ln({{.02, .05}, {.02, 0}}, 0xF2A92B, .012); ov(0, .085, .055, .048, 0xFFD84A); ov(.045, .145, .038, .036, 0xFFD84A); ln({{.08, .145}, {.1, .14}}, 0xF2A92B, .02); ov(.055, .152, .007, .008, EYE); break; }    // a chick
+        return o;
+    }
+    static double onBoard(int b) { return b == ELEPHANT ? .62 : b == HEN ? 1.02 : .92; }     // size of the drawing
+    static Pt toBoard(int b, Pt q) { double s = onBoard(b); return {BX - (q.x - (b == HEN ? -.03 : .04)) * s, .6 + q.y * s}; }                 // it looks towards him
+    // the chalk lines up to the part p of the whole; returns where the chalk is
+    static Pt chalk(int b, double p, std::vector<std::vector<Pt>>* out = 0) {
+        std::vector<std::vector<Pt>> L; double all = 0;
+        for (auto& k : beast(b, 0, 0, 0, 0)) { std::vector<Pt> q; if (k.oval) for (int i = 0; i <= 22; i++) { double a = 2 * PI * i / 22; q.push_back(toBoard(b, {k.p[0].x + k.p[1].x * std::sin(a), k.p[0].y + k.p[1].y * std::cos(a)})); } else for (auto& e : k.p) q.push_back(toBoard(b, e));
+            for (size_t i = 1; i < q.size(); i++) all += std::hypot(q[i].x - q[i-1].x, q[i].y - q[i-1].y) + .004; L.push_back(q); }
+        double left = std::clamp(p, 0.0, 1.0) * all; Pt tip = L[0][0];
+        for (auto& q : L) { std::vector<Pt> r{q[0]}; for (size_t i = 1; i < q.size() && left > 0; i++) { double n = std::hypot(q[i].x - q[i-1].x, q[i].y - q[i-1].y) + .004, u = std::min(1.0, left / n); tip = {q[i-1].x + (q[i].x - q[i-1].x) * u, q[i-1].y + (q[i].y - q[i-1].y) * u}; r.push_back(tip); left -= n; }
+            if (out && r.size() > 1) out->push_back(r); if (left <= 0) break; }
+        return tip;
+    }
+    double drawn() const { return (t - DRAW0) / (DRAW1 - DRAW0); }
+    void drawStep(double dt) {
+        if (t > LANDED + .4 && (act > 0 || bubble.empty())) { if (act == 0) dur = t + homeT() + .8 + 1; act += dt; }          // waits until the line can be read
+        double to = act > 0 ? manAt(act) : t < DRAW0 - .4 ? 0 : t < DRAW1 ? std::clamp(chalk(var, drawn()).x - .3, 0.0, .8) : -.7, was = manU;
+        manU += std::clamp(to - manU, -(act > 0 ? 9 : 1.7) * dt, (act > 0 ? 9 : 1.7) * dt); double v = (manU - was) / dt; manV += (v - manV) * std::min(1.0, dt * 14);
+        x = stage + dirS * manU * H; phase += std::fabs(manU - was) * (std::fabs(manV) > 1.8 ? 5.5 : 5);
+        bool away = act > 0 && (var == DOG ? act > 1.1 && act < 2.4 : var == HEN && std::fabs(manV) < .3 && act > 9 && act < 9.7);          // looks after the stick he threw
+        face = dirS * (act > 0 && std::fabs(manV) > .5 && !(var == ELEPHANT || (var == PIG && act > 7.5)) ? (manV > 0 ? 1 : -1) : act > 0 && !away && beastAt(act) < manU ? -1 : away ? -1 : 1);
+    }
+    Pt beastHead() const { static const Pt h[BEASTS] = {{.24, .37}, {.4, .66}, {.24, .48}, {.16, .42}}; double u = beastAt(act), w = beastAt(act + .03) - beastAt(act - .03); return {stage + dirS * (u + (w > .003 ? 1 : -1) * h[var].x) * H - x, -h[var].y * H}; }
+    // where the bubble comes from
+    Pt voice(const Figure& f) const { return beastSays && st == DRAW ? beastHead() : Pt{f.hx, f.hy}; }
+
     // is it time for the next line, or will it be in "ahead" seconds?
     bool lineDue(int k, double ahead = 0) const {
-        static const double AT[TALKS] = {2.4, 5.4, 4.1, 4.1, 4.4}, AGAIN[TALKS] = {8.4, 13.6, 12.6, 12.6, 10.4};   // on snow: after the jumps
-        return (said == 0 && t + ahead > AT[k]) || (said == 1 && t + ahead > AGAIN[k] && dur - t > 3 && texts[k].size() > 1);
+        static const double AT[TALKS] = {2.4, 5.4, 4.1, 4.1, 4.4, 2.3, 99}, AGAIN[TALKS] = {8.4, 13.6, 12.6, 12.6, 10.4, LANDED, 99};   // on snow: after the jumps
+        return (said == 0 && t + ahead > AT[k]) || (said == 1 && t + ahead > AGAIN[k] && dur - t > 3 && (st == DRAW || texts[k].size() > 1));
     }
     void talk(double dt) {
         bubbleT += dt; if (bubbleT > bubbleDur) bubble.clear();
         int k = st - BALLOONS;
         if (k < 0 || k >= TALKS) { bubbleT = std::max(bubbleT, bubbleDur - .25); return; }          // interrupted: it fades at once
-        if (lineDue(k)) { said++; speak(k); }
+        if (st == DRAW && said == 2 && act > (var == HEN ? 3.5 : var == PIG ? 2.2 : .7)) {
+            static const wchar_t* const S[BEASTS] = {L"Nøff! Nøff!", L"Trøøøt!", L"Voff!", L"Klukk, klukk!"}; said++; beastSays = true; bubble = S[var]; bubbleT = 0; bubbleDur = 1.7;
+        } else if (st == DRAW && said < 2 && lineDue(k)) speak(k + said++);
+        else if (st != DRAW && lineDue(k)) { said++; speak(k); }
     }
     bool rides(St s) const { return s == RUN || s == CAR || s == SKI || s == BOARD; }
     bool planPlay(double a, double b, bool nap = true) {
-        if (bag.empty()) { bag = {BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ, BALLOONS, CAR, SKI, BOARD, MAGIC, SLEEP}; std::shuffle(bag.begin(), bag.end(), rng); }
+        if (bag.empty()) { bag = {BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ, BALLOONS, CAR, SKI, BOARD, MAGIC, DRAW, SLEEP}; std::shuffle(bag.begin(), bag.end(), rng); }
         for (size_t i = 0; i < bag.size(); i++) {
             if (bag[i] == SLEEP && !nap) continue;
             double m = room(bag[i]) * H; if (b - a < 2 * m + 4) continue;
@@ -296,7 +379,7 @@ struct Sim {
         nextAct = wish; wish = STAND; walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3;
     }
     void play(St s) {
-        bored = 0; said = 0; bubble.clear(); pace = 1; int v = wishVar; wishVar = -1;
+        bored = 0; said = 0; bubble.clear(); pace = 1; beastSays = false; int v = wishVar; wishVar = -1;
         switch (s) {
         case BALL: go(s, 3.1 * 4); break;
         case RUN: tx = x; go(s, rnd(5, 9)); break;
@@ -313,6 +396,8 @@ struct Sim {
         case CAR: tx = x; go(s, 21.5); break;
         case SKI: case BOARD: tx = x; go(s, 20.5); break;
         case MAGIC: go(s, 14); break;
+        case DRAW: { static_assert(BEASTS == 4, ""); int o = lastBeast; do var = (int)(rnd() * BEASTS) % BEASTS; while (var == o); if (v >= 0) var = v; lastBeast = var;
+            fin = (int)(rnd() * 6) % 6; stage = x; dirS = face; manU = manV = act = 0; go(s, 60); break; }       // the real length is known when the animal is loose
         case PLANE: var = face > 0 ? 1 : -1; go(s, 4.4 * 3); break;
         default: go(SLEEP, rnd(12, 25)); break;   // a nap
         }
@@ -373,7 +458,7 @@ struct Sim {
                 double dx = moved ? dl : (gr == SIDE ? (side < 0 ? dl : dr) : 0);
                 double f = std::min(1.0, dt / .05);
                 wv += (std::hypot(dx, dy) / dt - wv) * f; wvx += (dx / dt - wvx) * f;
-                last = q->r; x += dx; tx += dx; jx += 0; y = gr == TOP ? q->r.t : y + dy;
+                last = q->r; x += dx; tx += dx; stage += dx; jx += 0; y = gr == TOP ? q->r.t : y + dy;
                 double a, b;
                 if (wv > fallSpeedLimit * k) fall("fast-move", std::clamp(wvx * .3, -9 * H, 9 * H), -2 * H);
                 else if (gr == TOP && !span(w, a, b)) fall("no-room");
@@ -475,8 +560,8 @@ struct Sim {
             break; }
         case JUMP: case FALL: air(pdt, w); break;
         case BALL: case RUN: case HOP: case ROPE: case SING: case DANCE: case COOK: case PLANE: case BREAD: case CAKE: case WORK: case READ:
-        case BALLOONS: case CAR: case SKI: case BOARD: case MAGIC: {
-            double a, b, edge = st == CAR ? .75 : st == RUN ? .3 : .45, m = (rides(st) ? edge : room(st) * .9) * H; if (!span(w, a, b)) { fall("no-room"); break; }
+        case BALLOONS: case CAR: case SKI: case BOARD: case MAGIC: case DRAW: {
+            double a, b, edge = st == CAR ? .75 : st == RUN || st == DRAW ? .3 : .45, m = (rides(st) || st == DRAW ? edge : room(st) * .9) * H; if (!span(w, a, b)) { fall("no-room"); break; }
             if (t > dur || x < a + m || x > b - m) { bored = 0; go(STAND, rnd(1, 2.5)); break; }
             if (st == BALLOONS && t < 1) flyH = std::clamp((y - monAt(w, x, y - 1)->full.t) / H - 2.4, .4, 2.2);
             if (rides(st)) {
@@ -490,6 +575,7 @@ struct Sim {
                 double sp = st == RUN ? 5 : go * 5.5 * std::min(1.0, .25 + std::fabs(d) / (1.2 * H));
                 x += (d > 0 ? 1 : -1) * std::min(std::fabs(d), sp * H * pdt); phase += pdt * (st == RUN ? 16 : sp * 3);
             }
+            if (st == DRAW) drawStep(pdt);
             if (st == PLANE) { double u = planeU(); face = u < 0 ? var : (planeAt(u).x < 0 ? -1 : 1); }
             break; }
         }
@@ -564,9 +650,9 @@ struct Sim {
     }
     double cookLeft() const { return dur - t; }              // the last seconds he eats
     double flip() const { double c = std::fmod(t, 2.4); return c < 1.5 || cookLeft() < 3.4 ? 0 : (c - 1.5) / .9; }
-    double canvasHalf() const { return st == PLANE ? 2.3 : 1.5; }
+    double canvasHalf() const { return st == DRAW ? 4.7 : st == PLANE ? 2.3 : 1.5; }
     // pixels above his feet and in all; as long as the ladder is out the picture covers all of it
-    double canvasTop() const { return st == BALLOONS ? 4.8 : UP; }
+    double canvasTop() const { return st == BALLOONS ? 4.8 : st == DRAW ? 2.3 : UP; }
     double canvasUp() const { return lad > 0 ? y - ladTy + 2 * H : canvasTop() * H; }
     // tricks on skis and snowboard: -1 on the ground, 0-1 through the air; n counts them
     double trick(int& n) const { static const double J[4] = {1.8, 3.1, 10.4, 11.5}; for (n = 0; n < 4; n++) if (t >= J[n] && t < J[n] + .85) return (t - J[n]) / .85; return -1; }
@@ -687,6 +773,46 @@ struct Sim {
             if (v >= 0) { up = .55 * 4 * v * (1 - v); turn = (n & 1 ? -2 : 2) * PI * ease(v); set({0,.36,1,0,.1, .95,1.3,-.95,-1.3, 2.0,.2,-2.0,-.2}); }
             else { double p = std::sin(t * 3.2); set({.08*p,.36,1,0,.1+.08*p, .7+.08*p,.7,-.7+.08*p,-.7, 1.35+.25*p,.2,-1.35+.25*p,-.2}); }
             break; }
+        case DRAW: {
+            auto reach = [&](Pt to, double& a, double& e) { double dx = to.x - manU, du = to.y - .72, D = std::clamp(std::hypot(dx, du), .08, .385); a = std::atan2(dx, -du) - std::acos((.0361 + D * D - .04) / (.38 * D)); e = PI - std::acos(std::clamp((.0361 + .04 - D * D) / .076, -1.0, 1.0)); };
+            double sp = std::fabs(manV), k = ease(t / 1.6), u, sn = std::sin(phase), cs = std::cos(phase), a1 = .3, e1 = .2;
+            if (act <= 0) {
+                if (t < 1.7) { set({0,.44,1,0,.75-.8*k, .5-.3*k,.7-.6*k,-.1,.3-.2*k, .7+1.0*k+.08*std::sin(t*16)*(1-k),.15, .8+1.0*k,.15}); break; }
+                if (t > DRAW0 - .3 && t < DRAW1) { rate = 40; reach(chalk(var, drawn()), a1, e1); }
+                else if (t >= DRAW1 && t < WAKE) { a1 = -.5; e1 = .9; }
+                else if (t >= WAKE) { a1 = 2.5 + .2 * std::sin(t * 13); e1 = .3; if (t < WAKE + .35) up = .25 * std::sin(PI * (t - WAKE) / .35); }
+                if (sp > .3) set({0,.44,1,0,.03, .42*sn,.12+.6*std::max(0.0,cs), -.42*sn,.12+.6*std::max(0.0,-cs), a1,e1, t >= WAKE ? -2.4 : -.3,.3});
+                else set({0,.44,1,0,t >= WAKE ? -.1 : .02, .13,.05,-.13,.05, a1,e1, t >= WAKE ? -2.4+.2*std::sin(t*12) : -.3,.4});
+                break; }
+            auto stand = [&](double a, double b, double c, double e) { set({0,.44,1,0,0, .13,.05,-.13,.05, a,b, c,e}); };
+            if (jumps(act, u)) { rate = 30; up = 3.2 * u * (1 - u); set({0,.4,1,0,.15, 1.2,1.3,-.5,1.2, 2.6,.2,2.2,.3}); break; }
+            if (var == PIG && fin % 3 == 0 && act > 7.65 && act < 10.2) { rate = 18; up = act < 8.1 ? 1.4 * (act - 7.65) * (8.1 - act) / .2 : 0; set({-1.5,.07,0,0,0, .1,.1,.5,.9, .3+.3*std::sin(t*5),.3,2.6,.4}); break; }                     // knocked over
+            if (sp > 1.8) { rate = 35; set({0,.44,1,0,.22, .9*sn,.35+1.3*std::max(0.0,cs), -.9*sn,.35+1.3*std::max(0.0,-cs), 2.7+.25*std::sin(t*15),.25, 2.3-.25*std::sin(t*14),.3}); break; }
+            if (sp > .3 && var != ELEPHANT) { rate = 30; set({0,.44,1,0,.06, .5*sn,.15+.75*std::max(0.0,cs), -.5*sn,.15+.75*std::max(0.0,-cs), -.5*sn,.35, .5*sn,.35}); break; }
+            if (var == PIG) {
+                if (fin % 3 == 1 && act > 7.7 && act < homeT()) set({0,.2,1,0,.55, 1.35,2.1,.5,1.9, .75+.18*std::sin(t*8),.3, -.4,.3});
+                else if (fin % 3 == 2 && act > 7.4 && act < 9.2) { rate = 30; set({0,.44,1,0,.15, .35,.2,-.3,.1, 1.35+.4*std::sin(t*17),.2, -.6,.3}); }
+                else stand(act > 9.2 ? 2.4 : .3, .4, act > 9.2 ? -2.4 : -.3, act > 9.2 ? -.3 : .3);
+            } else if (var == ELEPHANT) {
+                double w = spray(); bool third = act > 5.9 && act < 9.2;
+                if (third && fin % 2 == 0) stand(1.35, 1.35, -.7, .9);                                                                  // under the umbrella
+                else if (third) { up = .04 * std::fabs(std::sin(t * 6)); stand(2.5 + .25 * std::sin(t * 12), .9, -2.4 + .25 * std::sin(t * 12), -.9); }      // makes a shower of it
+                else if (w > 0) { rate = 22; set({0,.42,1,0,-.22, .35,.3,-.35,.1, 1.7+.5*std::sin(t*19),.5, 1.3+.5*std::sin(t*17),.6}); }
+                else if ((act > 3.3 && act < 4) || (act > 5.5 && act <= 5.9)) { rate = 40; set({0,.4,1,0,.2*std::sin(t*34), .25,.2,-.25,.2, .5+.5*std::sin(t*34),.2,-.5+.5*std::sin(t*34),-.2}); }    // shakes it off
+                else stand(.3, .4, -.3, .3);
+            } else if (var == DOG) {
+                double j = act < 3 ? act - 1.1 : act - 4.3;
+                if (j > 0 && j < .75) { rate = 30; j < .35 ? set({0,.44,1,0,-.2, .2,.05,-.3,.1, -2.3,-.3, .9,.2}) : set({0,.44,1,0,.3, .45,.3,-.35,.1, 1.5,.1, -.6,.2}); }
+                else if (act > 3.6 && act < 4.3) set({0,.36,1,0,.45, .7,1.2,-.1,.9, .7,.2, -.3,.3});
+                else if (act > 6.9 && act < 8.3) { up = .16 * std::fabs(std::sin(t * 8)); stand(2.5 + .2 * std::sin(t * 13), .2, -2.5 - .2 * std::sin(t * 13), -.2); }
+                else if (act > 8.3 && act < homeT()) set({0,.2,1,0,.5, 1.35,2.1,.5,1.9, .85+.18*std::sin(t*8),.3, -.4,.3});
+                else stand(.4, .3, -.3, .3);
+            } else {
+                if (act > 5.3 && act < 7.1) set({0,.17,1,0,.4, 1.35,2.2,.6,2.0, .6,1.0, .3,1.2});
+                else if (act > 7.1 && act < 7.8) { up = .5 * std::max(0.0, std::sin(PI * (act - 7.1) / .5)); stand(2.6, .2, -2.6, -.2); }
+                else stand(act > 11 ? 2.4 + .4 * std::sin(t * 11) : .2, .3, -.2, .3);
+            }
+            break; }
         case MAGIC:
             if (t < 3.2) set({0,.44,1,0,.08, .15,.08,-.15,.08, .95+.3*std::sin(t*7),.25, -.5,.8});
             else { double k = std::fabs(std::sin(t * 4)); if (t < 5.5) up = .08 * k; set({0,.44,1,0,-.08, .18,.1,-.18,.1, 2.3+.12*std::sin(t*5),.1, -1.5-.1*std::sin(t*5),-.25}); }
@@ -795,6 +921,76 @@ struct Sim {
         case BOARD: {
             snow(); beanie(0x4CB56B); Pt f{(o.lines[1].x1 + o.lines[3].x1) / 2, (o.lines[1].y1 + o.lines[3].y1) / 2};
             add(Prop::LINE, {from(f, -.46 * s, .05), from(f, -.34 * s, -.02), from(f, .34 * s, -.02), from(f, .46 * s, .05)}, 0xF28C28, .06, true); add(Prop::LINE, {from(f, -.2 * s, -.02), from(f, .2 * s, -.02)}, 0x7A3FC0, .025, true, false);
+            break; }
+        case DRAW: {
+            const uint32_t WOOD = 0xA9713E, CHALK = 0xF4F6F0; double kb = ease((t - .2) / 1.4) * (act > 0 ? ease((dur - t) / .8) : 1);
+            auto P = [&](double u, double up) { return Pt{stage + dirS * u * H - x, -up * H}; };
+            auto B = [&](Pt q) { return P(q.x, q.y * kb); };
+            const double home = homeT(), h1 = ease((act - home) / .7), out = ease((t - WAKE) / (LANDED - WAKE)); bool gone = erased(), inside = t < WAKE || (act > home + .7 && !gone);
+            if (kb > .02) {
+                for (double e : {-.33, .33}) add(Prop::LINE, {B({BX + e * .75, 1.36}), B({BX + e * 1.15, 0})}, WOOD, .045);
+                auto rect = [&](double g, double u0, double u1, uint32_t c, bool halo) { add(Prop::AREA, {B({BX - .47 - g, u0 - g}), B({BX - .47 - g, u1 + g}), B({BX + .47 + g, u1 + g}), B({BX + .47 + g, u0 - g})}, c, 0, false, halo); };
+                rect(.035, .56, 1.24, WOOD, true); rect(0, .56, 1.24, 0x2C5A48, false); add(Prop::LINE, {B({BX - .3, .53}), B({BX + .3, .53})}, 0x8A5A2E, .035, false, false);
+                if (t > DRAW0) { std::vector<std::vector<Pt>> L; chalk(var, drawn(), &L); double al = inside ? (t > DRAW1 && t < WAKE ? .6 + .4 * std::sin(t * 30) : 1) : .13, wob = t > DRAW1 && t < WAKE ? .012 * std::sin(t * 40) : 0;
+                    for (auto& q : L) { std::vector<Pt> r; for (auto& e : q) r.push_back(B({e.x + wob, e.y})); add(Prop::LINE, r, CHALK, .016, false, false, al); } }
+                if (t > DRAW0 - .2 && t < DRAW1) oval(hand, .02, .02, CHALK, true, true);
+            }
+            if (t > WAKE && t < WAKE + .8) for (int i = 0; i < 8; i++) { double q = (t - WAKE) / .8, a = i * PI / 4; oval(P(BX + (.15 + .4 * q) * std::cos(a), .9 + (.12 + .35 * q) * std::sin(a)), .05 + .05 * q, .05 + .05 * q, 0xE8ECE6, true, true, 1 - q); }
+            if (t <= WAKE || inside) break;
+            // the animal, on its way out, loose, or on its way back
+            double u = beastAt(act), w = (beastAt(act + .03) - beastAt(act - .03)) / .06, dir = w > .15 ? 1 : w < -.15 ? -1 : -1, size = 1, up = 0, al = 1, k = 0, amp = std::clamp(std::fabs(w) * 1.2, 0.0, .9), T = t;
+            static const double PH[BEASTS] = {9, 5, 8, 14}; double run = u * PH[var];
+            if (var == PIG) { if (act > 7 && fin % 3) dir = fin % 3 == 1 ? 1 : 1; else if (act > 6.6) dir = 1; if (fin % 3 == 0 && act > 8.1 && act < 10.2) up = .12 * std::fabs(std::sin(t * 8)); }
+            if (var == DOG) { k = 1; if (act > 1 && act < 2.75) dir = -1; if (act > 2.75 && act < 6.4) dir = 1; if (act > 8.1 && act < home) up = .09 * std::fabs(std::sin(t * 9)); }
+            if (var == HEN) { if (act > 1.5 && act < 2.1) k = -std::fabs(std::sin((act - 1.5) * 10.5)); if (act > 3.3 && act < 4.4) { k = 1; up = .02 * std::sin(t * 40); } if (act > 5.6 && act < 7) k = -.5 - .5 * std::sin(act * 8); }
+            if (var == ELEPHANT) k = act > .6 && act < 1.5 ? 1.25 * std::sin(PI * (act - .6) / .9) : std::max({0.0, spray(), act > 1.4 && act < 9 ? .55 : 0.0});
+            if (act <= 0) { size = onBoard(var) + (1 - onBoard(var)) * out; u = BX + (1.6 - BX) * out; up = .6 * (1 - out) + 1.6 * out * (1 - out); }
+            if (gone) { al = 1 - ease((act - 7.9) / 1.2); if (act > 7.8 && act < 9.6) for (int i = 0; i < 10; i++) { double q = std::fmod(act * .9 + i * .1, 1); oval(P(u + .3 * std::sin(i * 2.4) * (.6 + q), .28 + .2 * std::cos(i * 1.7) + .25 * q), .03 + .04 * q, .03 + .04 * q, 0xDDE2DC, true, true, (1 - q) * std::min(1.0, (9.6 - act) * 2)); } }
+            else if (act > home) { dir = 1; size = 1 + (onBoard(var) - 1) * h1; u += (BX - u) * h1; up = .6 * h1 + 1.8 * h1 * (1 - h1); }
+            auto put = [&](const std::vector<Shape>& L, double u, double up, double dir, double size, double al, bool front) { for (int pass = 0; pass < 2; pass++) for (auto& q : L) {       // edges first, so the parts melt together
+                if (q.oval) oval(P(u + dir * q.p[0].x * size, up + q.p[0].y * size), q.p[1].x * size, q.p[1].y * size, q.c, front, !pass, al);
+                else { std::vector<Pt> r; for (auto& e : q.p) r.push_back(P(u + dir * e.x * size, up + e.y * size)); add(Prop::LINE, r, q.c, q.w * size, front, !pass, al); } if (al < 1 && pass) break; } };
+            if (al > .02) put(beast(var, run, amp, k, T), u, up, dir, size, al, var != ELEPHANT);
+            auto hearts = [&](double hu, double hup) { for (int i = 0; i < 3; i++) { double q = std::fmod(t * .6 + i / 3., 1), z = .045 + .02 * q; Pt c = P(hu + .12 * std::sin(i * 2.6 + q * 4), hup + .5 * q); double al = std::sin(PI * q);
+                std::vector<Pt> r; for (int j = 0; j <= 16; j++) { double a = 2 * PI * j / 16, sx = std::sin(a); r.push_back({c.x + z * H * 1.1 * sx * sx * sx, c.y - z * H * (.81 * std::cos(a) - .31 * std::cos(2 * a) - .13 * std::cos(3 * a))}); } add(Prop::AREA, r, RED, 0, true, true, al); } };
+            if (var == PIG) {
+                if (fin % 3 == 1 && act > 8 && act < home) hearts(.6, .65);
+                if (gone && act > 7.2 && act < 9.4) { double a = std::atan2(hand.y, hand.x); (void)a; add(Prop::LINE, {{hand.x - .06 * H, hand.y}, {hand.x + .06 * H, hand.y}}, 0xF2C14E, .09, true); }
+                if (fin % 3 == 0 && act > 8.1 && act < 10.2) for (int i = 0; i < 3; i++) { double a = t * 7 + i * 2.094; oval({o.hx + .22 * H * std::cos(a), o.hy - .2 * H + .06 * H * std::sin(a)}, .035, .035, 0xF5B414, true); }
+            } else if (var == ELEPHANT) {
+                const uint32_t WATER = 0x5FB4EE; bool third = act > 5.9 && act < 9.3, brolly = third && fin % 2 == 0; double wet = ease((act - 2) / 6) * ease((home + 1.2 - act) / 1.2);
+                if (wet > .01) oval(P(manU, .012), .55 * wet, .035 * wet, WATER, false, false, .75);
+                if (brolly) { double g = ease((act - 5.9) / .4) * ease((9.3 - act) / .3); Pt top{hand.x, hand.y - .62 * H}; std::vector<Pt> r; for (int i = 0; i <= 12; i++) { double a = PI * i / 12; r.push_back({top.x - .5 * g * H * std::cos(a), top.y + .2 * H - .26 * H * std::sin(a)}); }
+                    add(Prop::LINE, {{hand.x, hand.y + .06 * H}, top}, DARK, .025, true); add(Prop::AREA, r, 0xB266D9, 0, true); for (double e : {-.25, .25}) add(Prop::LINE, {{top.x, top.y - .05 * H}, {top.x + e * g * H, top.y + .2 * H}}, 0x8E47B5, .014, true, false); }
+                double w3 = spray(); if (w3 > 0) { auto L = beast(var, run, amp, k, T); Pt tip{0, 0}; for (auto& q : L) if (!q.oval && q.p.size() == 10) tip = q.p.back();
+                    double x0 = u - tip.x, y0 = tip.y, x1 = manU + (brolly ? .15 : 0), y1 = brolly ? 1.35 : .85;
+                    for (int i = 0; i < 26; i++) { double q = std::fmod(t * 2.1 + i / 26., 1), j = .05 * std::sin(i * 5.3); if (q > w3 * 1.05) continue; double r = .033 + .016 * std::fabs(std::sin(i * 3.1)); oval(P(x0 + (x1 - x0) * q + j * q, y0 + (y1 - y0) * q + 1.5 * q * (1 - q) + j * q), r, r * 1.15, i % 3 ? WATER : 0xA9D8F7, true, i % 2 == 0, .95); }
+                    for (int i = 0; i < 12; i++) { double q = std::fmod(t * 1.9 + i / 12., 1), v = (i % 2 ? 1 : -1) * (.15 + .35 * std::fabs(std::sin(i * 2.7))); oval(P(x1 + v * q * (brolly ? 1.5 : 1), y1 + .5 * q - 1.6 * q * q), .02, .025, WATER, true, false, w3 * (1 - q)); } }
+                if (act > 2.2 && !brolly && act < home) for (int i = 0; i < 5; i++) { double q = std::fmod(t * 1.1 + i * .2, 1); oval(P(manU + .13 * std::sin(i * 2.3), .85 - .7 * q), .013, .022, WATER, true, false, 1 - q); }
+                if (third && !brolly) for (int i = 0; i < 9; i++) { double q = std::fmod(t * .5 + i / 9., 1); oval(i < 5 ? Pt{o.hx + (i - 2) * .055 * H, o.hy - (.11 + .03 * (i % 2)) * H} : P(manU + .35 * std::sin(i * 2.2 + t), .5 + .8 * q), .045, .045, i < 5 ? 0xCBE5F7 : 0xBFE0F6, true, true, i < 5 ? 1 : 1 - q); }
+            } else if (var == DOG) {
+                auto stick = [&](Pt a, Pt b, double w) { add(Prop::LINE, {a, b}, 0x8A5A2E, w, true); }; Pt m = P(u + dir * .38, up + .4); bool late = act > 6.5;
+                auto fly = [&](double q, double from, double to) { Pt c = P(from + (to - from) * q, .8 * (1 - q) + 2.6 * q * (1 - q) + .03); double a = t * 16; stick({c.x - .13 * H * std::cos(a), c.y - .13 * H * std::sin(a)}, {c.x + .13 * H * std::cos(a), c.y + .13 * H * std::sin(a)}, .035); };
+                if (act > .5 && act < 1.45) stick({hand.x - .1 * H, hand.y - .05 * H}, {hand.x + .14 * H, hand.y + .02 * H}, .035);
+                else if (act >= 1.45 && act < 2.2) fly((act - 1.45) / .75, -1, -2.25);
+                else if (act >= 2.2 && act < 2.7) stick(P(-2.38, .025), P(-2.12, .025), .035);
+                else if (act >= 2.7 && act < 4.1) stick({m.x - .13 * H, m.y}, {m.x + .13 * H, m.y}, .035);
+                else if (act >= 4.1 && act < 4.65) stick({hand.x - .1 * H, hand.y - .05 * H}, {hand.x + .14 * H, hand.y + .02 * H}, .035);
+                else if (act >= 4.65 && act < 5.6) fly((act - 4.65) / .95, -.3, 2.25);
+                else if (!late && act >= 5.6) stick(P(2.12, .025), P(2.38, .025), .035);
+                else if (late && act < home + .5) { if (fin % 2) m.y += .13 * H; if (act > 8.2) m = {P(-.1, 0).x, std::min(-.08 * H, m.y + (act - 8.2) * 2.5 * H)}; else if (act > 8) m.x += (P(-.1, 0).x - m.x) * (act - 8) / .2; if (fin % 2) { stick({m.x - .42 * H, m.y}, {m.x + .42 * H, m.y}, .13); for (double e : {-.42, .42}) oval({m.x + e * H, m.y}, .035, .06, 0xE3BE8A, true, false); add(Prop::LINE, {{m.x + .15 * H, m.y - .05 * H}, {m.x + .22 * H, m.y - .17 * H}}, 0x8A5A2E, .035, true); oval({m.x + .25 * H, m.y - .19 * H}, .045, .03, 0x4CB56B, true); }      // a whole log ...
+                    else { oval({m.x + dir * dirS * .03 * H, m.y + .02 * H}, .1, .07, 0xFFD23F, true); oval({m.x + dir * dirS * .09 * H, m.y - .09 * H}, .055, .055, 0xFFD23F, true); add(Prop::LINE, {{m.x + dir * dirS * .14 * H, m.y - .085 * H}, {m.x + dir * dirS * .18 * H, m.y - .08 * H}}, 0xF28C28, .03, true, false); oval({m.x + dir * dirS * .1 * H, m.y - .105 * H}, .01, .012, 0x24272C, true, false); } }       // ... or a rubber duck
+                if (act > 8.4 && act < home) hearts(-.4, .7);
+            } else {
+                int n = fin % 2 ? 3 : 1; for (int i = 0; i < n; i++) { double eu = .22 - i * .17, crack = 7.05 + i * .25, laid = 4.3 + i * .12;
+                    if (act < laid) continue;
+                    double sh = act > 5.7 && act < crack ? .012 * std::sin(t * 38 + i) : 0;
+                    if (act < crack) { oval(P(eu + sh, .085), .062, .08, 0xE8CFA8, true); oval(P(eu + sh - .015, .11), .015, .02, 0xFFF6E6, true, false); if (act > 6.3) { Pt c = P(eu + sh, .1); add(Prop::LINE, {{c.x - .05 * H, c.y}, {c.x - .02 * H, c.y - .025 * H}, {c.x + .01 * H, c.y + .012 * H}, {c.x + .05 * H, c.y - .015 * H}}, 0x7A5C34, .012, true, false); } continue; }
+                    double al2 = ease((home + .5 - act) / .8); for (int e : {-1, 1}) add(Prop::AREA, {P(eu + e * .09 - .05, .05), P(eu + e * .09 - .03, .005), P(eu + e * .09 + .03, .005), P(eu + e * .09 + .05, .05), P(eu + e * .09 + .02, .03), P(eu + e * .09 - .02, .055)}, 0xE8CFA8, 0, true, true, al2);
+                    double lag = act - .55 - i * .22, c0 = manAt(lag) , go = ease((act - crack - .5) / .8), cu = eu + (c0 + .28 + i * .17 - eu) * go, v = manAt(lag + .05) - manAt(lag - .05), hop = act < crack + .4 ? .5 * std::sin(PI * std::clamp((act - crack) / .4, 0.0, 1.0)) * .5 : (std::fabs(v) > .01 || go < 1 ? .035 * std::fabs(std::sin(t * 16 + i)) : 0), sz = 1;
+                    if (act > home - .5) { double q = ease((act - home + .5 - i * .1) / .9); cu += (BX - cu) * q; hop += .55 * q + 1.6 * q * (1 - q); sz = 1 - .4 * q; if (act > home + .65) continue; }
+                    put(beast(BEASTS, 0, 0, 0, t), cu, hop, act > home - .5 || v > .005 ? 1 : -1, sz, 1, true); }
+            }
             break; }
         case MAGIC: {
             const uint32_t HAT = 0x24272C; box(.38, .38 + .5 * s, .26, .3, 0x9C6B3F); box(.43, .47, 0, .26, 0x9C6B3F); box(.79, .83, 0, .26, 0x9C6B3F); if (s < 1) break;

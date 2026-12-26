@@ -28,7 +28,7 @@ static const IntItem keys[] = {{L"Ctrl+Alt+Q",'Q'},{L"Ctrl+Alt+X",'X'},{L"Ctrl+A
 static const IntItem akeys[] = {{L"Ctrl+Alt+S",'S'},{L"Ctrl+Alt+D",'D'},{L"Ctrl+Alt+F11",VK_F11},{L"Ingen",0}};   // makes him do something
 static const IntItem pkeys[] = {{L"Ctrl+Alt+P",'P'},{L"Ctrl+Alt+H",'H'},{L"Ctrl+Alt+F10",VK_F10},{L"Ingen",0}};   // hides him and brings him back
 struct ActItem { const wchar_t* n; St s; int v; };
-static const ActItem acts[] = {{L"Jag musa",CHASE,-1},{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Stek pannekaker",COOK,-1},{L"Bak brød",BREAD,-1},{L"Lag en festkake",CAKE,-1},{L"Jobb på datamaskinen",WORK,-1},{L"Les en bok",READ,-1},{L"Fly med ballonger",BALLOONS,-1},{L"Kjør bil",CAR,-1},{L"Gå på ski",SKI,-1},{L"Kjør snowboard",BOARD,-1},{L"Tryll",MAGIC,-1},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
+static const ActItem acts[] = {{L"Jag musa",CHASE,-1},{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Stek pannekaker",COOK,-1},{L"Bak brød",BREAD,-1},{L"Lag en festkake",CAKE,-1},{L"Jobb på datamaskinen",WORK,-1},{L"Les en bok",READ,-1},{L"Fly med ballonger",BALLOONS,-1},{L"Kjør bil",CAR,-1},{L"Gå på ski",SKI,-1},{L"Kjør snowboard",BOARD,-1},{L"Tryll",MAGIC,-1},{L"Tegn en gris",DRAW,PIG},{L"Tegn en elefant",DRAW,ELEPHANT},{L"Tegn en hund",DRAW,DOG},{L"Tegn en høne",DRAW,HEN},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
     {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5}};
 static const int ACTS = sizeof acts / sizeof *acts;
 
@@ -261,7 +261,7 @@ static void draw() {
 // ---- speech bubble: a window of its own, so it can be any size and stay on the screen ----
 static void drawBubble() {
     static bool up = false; if (sim.bubble.empty() || !shown) { if (up) ShowWindow(bub, SW_HIDE); up = false; return; }
-    double H = sim.H, dpi = dpiScale(); Figure f = sim.figure(); const Mon* m = sim.monAt(world, sim.x, sim.y - H / 2); if (!m) return;
+    double H = sim.H, dpi = dpiScale(); Figure f = sim.figure(); { Pt v = sim.voice(f); f.hx = v.x; f.hy = v.y; } const Mon* m = sim.monAt(world, sim.x, sim.y - H / 2); if (!m) return;
     float em = float(std::max(14 * dpi, H * .19)), pad = em * .65f, e = float(std::max(1.5, H * .022)), maxW = float(std::min(em * 15., (m->full.r - m->full.l) * .6));
     static FontFamily segoe(L"Segoe UI"); const FontFamily* ff = segoe.IsAvailable() ? &segoe : FontFamily::GenericSansSerif();
     Font font(ff, em, FontStyleRegular, UnitPixel); StringFormat sf; sf.SetAlignment(StringAlignmentCenter);
@@ -269,6 +269,7 @@ static void drawBubble() {
     double w = std::ceil(box.Width) + 2 * pad, h = std::ceil(box.Height) + 1.4 * pad, hx = sim.x + f.hx, hy = sim.y + f.hy, r = f.hr + H * .1;
     // above his head, beside it when there is no room; for balloons always beside
     double L = m->full.l + 4, R = m->full.r - 4 - w, top = m->full.t + 4, bx = hx - w / 2 + sim.face * w * .25, by = hy - r - H * .22 - h; int sd = 0;
+    if (sim.st == DRAW && !sim.beastSays && sim.manU > -.3) by = std::min(by, sim.y - 1.48 * H - h);      // clear of the board
     if (sim.st == BALLOONS || by < top) { sd = (sim.face > 0) == (sim.st == BALLOONS) ? -1 : 1; if (sd > 0 ? hx + r + H * .5 > R : hx - r - H * .5 - w < L) sd = -sd; bx = sd > 0 ? hx + r + H * .5 : hx - r - H * .5 - w; by = hy - h * .7; }
     bx = std::clamp(bx, L, std::max(L, R)); by = std::max(by, top);
     double cx = std::clamp(hx, bx + h * .5, bx + w - h * .5), cy = by + h / 2, tx = sd ? hx + sd * (r + H * .06) : hx + (bx + w / 2 > hx ? 1 : -1) * f.hr * .5, ty = sd ? hy : hy - r;    // the tail points at his mouth

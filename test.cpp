@@ -28,10 +28,10 @@ int main() {
     { World w = base(); Sim s = on(w, 1, 500); s.dur = 1; for (int i = 0; i < 60*60; i++) s.step(D, w, -999, -999, 400); CHECK(s.st == SLEEP, "sovner naar PC-en er stille"); for (int i = 0; i < 20; i++) s.step(D, w, -999, -999, 0); CHECK(s.st != SLEEP, "vaakner igjen"); }
     // boredom
     { World w = base(); std::map<int,int> n; for (int r = 0; r < 20; r++) { Sim s; s.rng.seed(r); s.x = 200; s.y = 1032; s.attach(w, FLOOR, 0); s.go(STAND, 1); St o = STAND; for (int i = 0; i < 60*600; i++) { s.step(D, w, -999, -999, 0); if (s.st != o && (Sim::playing(s.st) || s.st == SLEEP)) n[s.st]++; o = s.st; } }
-      bool all = n.size() == 18; int sum = 0; for (auto& k : n) sum += k.second; CHECK(all, "gjoer alle 18 ting naar han kjeder seg, %.1f ganger i kvarteret mens PC-en er i bruk", sum / 20. * 1.5); }
+      bool all = n.size() == 19; int sum = 0; for (auto& k : n) sum += k.second; CHECK(all, "gjoer alle 19 ting naar han kjeder seg, %.1f ganger i kvarteret mens PC-en er i bruk", sum / 20. * 1.5); }
     { World w = base(); w.wins[0].r = {300,500,380,900}; Sim s = on(w, 1, 340); CHECK(!s.planPlay(300, 345), "for smal kant: finner ikke paa noe"); }
-    { bool ok = true, in = true, up = true; for (int a = BALL; a < STATES; a++) for (int v = 0; v < (a == DANCE ? DANCES : 1); v++) {
-        World w = base(); Sim s = on(w, 1, 650); s.play((St)a); if (a == DANCE) s.var = v; s.faceS = s.face;
+    { bool ok = true, in = true, up = true; for (int a = BALL; a < STATES; a++) for (int v = 0; v < (a == DANCE ? DANCES : a == DRAW ? 6 * BEASTS : 1); v++) {
+        World w = base(); Sim s = on(w, 1, 650); if (a == DRAW) s.wishVar = v / 6; s.play((St)a); if (a == DANCE) s.var = v; if (a == DRAW) s.fin = v % 6; s.faceS = s.face;
         while (s.st == a) { s.step(D, w, -999, -999, 0); double X = s.canvasHalf() * s.H - 4, U = s.canvasUp() - 4, B = DOWN * s.H - 4; Figure f = s.figure();
             auto P = [&](double x, double y, double r) { if (std::fabs(x) + r > X || -y + r > U || y + r > B) { if (in) printf("  utenfor: %s %d t=%.2f %.0f,%.0f\n", stName[a], v, s.t, x, y); in = false; } };
             for (auto& l : f.lines) { P(l.x0, l.y0, 0); P(l.x1, l.y1, 0); } P(f.hx, f.hy, f.hr); for (auto& q : f.props) if (q.kind == Prop::OVAL) P(q.p[0].x, q.p[0].y, q.p[1].x); else for (auto& k : q.p) P(k.x, k.y, 0); }
@@ -48,7 +48,7 @@ int main() {
     { bool ok = true; for (int a = BALL; a <= STATES; a++) { World w = base(); Sim s = on(w, 1, 310); St want = a == STATES ? SLEEP : (St)a; s.ask(want, want == DANCE ? 5 : -1); bool got = false; for (int i = 0; i < 240 && !got; i++) { s.step(D, w, -999, -999, 0); got = s.st == want; } if (!got || (want == DANCE && s.var != 5)) ok = false; }
       CHECK(ok, "gjoer det han blir bedt om fra menyen");
       std::map<int,int> n; for (int r = 0; r < 150; r++) { World w = base(); Sim s = on(w, 1, 650); s.rng.seed(r); s.askAny(); for (int i = 0; i < 240 && !Sim::playing(s.st); i++) s.step(D, w, -999, -999, 0); n[s.st]++; }
-      bool all = n.size() == 17; for (auto& k : n) if (!Sim::playing((St)k.first)) all = false; CHECK(all, "hurtigtasten gir alltid en aktivitet, og alle 17 kommer med"); }
+      bool all = n.size() == 18; for (auto& k : n) if (!Sim::playing((St)k.first)) all = false; CHECK(all, "hurtigtasten gir alltid en aktivitet, og alle 18 kommer med"); }
     { double n[4]; for (int l = 0; l < 4; l++) { int c = 0; for (int r = 0; r < 20; r++) { World w = base(); Sim s; s.rng.seed(r); s.setLevel(l); s.x = 600; s.y = 50; St o = FALL; for (int i = 0; i < 60 * 900; i++) { s.step(D, w, -999, -999, 0); if (s.st != o && (Sim::playing(s.st) || s.st == SLEEP)) c++; o = s.st; } } n[l] = c / 20.; }
       CHECK(n[0] * 1.8 < n[1] && n[1] * 1.3 < n[2] && n[2] * 1.15 < n[3], "aktivitetsnivaa, paafunn i kvarteret: rolig %.0f, normal %.0f, aktiv %.0f, veldig aktiv %.0f", n[0], n[1], n[2], n[3]); }
     // ladder
@@ -69,7 +69,7 @@ int main() {
             if (ok && (k == 0 ? s.win == 2 && !caught && !fell : k == 1 ? s.win == 2 && caught : fell && s.gr == FLOOR)) good++; }
         CHECK(good == 20, "hopper til nabovindu mot %s, avstand %.1f kroppslengder: %s (%d/20)", dir > 0 ? "hoeyre" : "venstre", gap / 72, want[k], good); } }
     // speech bubbles
-    { bool shown = true, varied = true, kept = true; for (int k = 0; k < TALKS; k++) { World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1); std::wstring last; std::map<std::wstring,int> seen;
+    { bool shown = true, varied = true, kept = true; for (int k = 0; k < DRAW - BALLOONS; k++) { World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1); std::wstring last; std::map<std::wstring,int> seen;
         Sim s = on(w, 1, 900); for (int r = 0; r < 30; r++) { s.play((St)(BALLOONS + k)); std::wstring now; while (s.st == BALLOONS + k) { s.step(D, w, -999, -999, 0); if (s.bubble != now) { now = s.bubble; if (!now.empty()) { if (now == last) varied = false; last = now; seen[now]++; } } } if (s.gr != TOP) { s = on(w, 1, 900); } for (int i = 0; i < 30; i++) s.step(D, w, -999, -999, 0); if (!s.bubble.empty()) shown = false; s.y = 500; s.x = 900; s.attach(w, TOP, 1); }
         if (seen.size() != standardTexts(k).size()) shown = false;
         s.texts[k] = {L"bare denne"}; s.play((St)(BALLOONS + k)); for (int i = 0; i < 400 && s.bubble.empty(); i++) s.step(D, w, -999, -999, 0); if (s.bubble != L"bare denne") kept = false;
@@ -96,6 +96,13 @@ int main() {
         for (int i = 0; i < 60 * 300; i++) { if (i % 2400 == 2399) std::rotate(w.wins.begin(), w.wins.begin() + 1 + q() % 2, w.wins.end()); s.step(D, w, -999, -999, 0); if (s.st == CLIMB) { if (o != CLIMB) climbs++;
           size_t k = 0; while (w.wins[k].id != s.win) k++; double e = s.side < 0 ? w.wins[k].r.l + 4 : w.wins[k].r.r - 4; for (size_t j = 0; j < k; j++) { auto& c = w.wins[j].r; for (double h = w.wins[k].r.t + 5; h < std::min(s.y, w.wins[k].r.b) - 5; h += 10) if (c.l < e && c.r > e && c.t < h && c.b > h) hid++; } } o = s.st; } }
       CHECK(climbs > 50 && !hid, "klatrer bare paa vindussider som synes (%d klatreturer, %d skjulte steder)", climbs, hid); }
+    { bool order = true, calm = true, edge = true; int kinds[BEASTS] = {}; World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1);
+      for (int r = 0; r < 60; r++) { Sim s = on(w, 1, 300 + 22 * r); s.rng.seed(r); s.catchMouse = false; s.texts[5] = {L"foer"}; s.texts[6] = {L"etter"}; s.play(DRAW); kinds[s.var]++; int n = 0; std::wstring o; double lo = s.x, hi = s.x;
+        while (s.st == DRAW) { double x = s.x; s.step(D, w, -999, -999, 0); lo = std::min(lo, s.x); hi = std::max(hi, s.x); if (s.bubble == L"etter" && s.bubbleT > .3 && std::fabs(s.x - x) > .5) calm = false;
+          if (s.bubble != o) { o = s.bubble; if (!o.empty()) { n++; if ((n == 1) != (o == L"foer") || (n == 2) != (o == L"etter") || s.beastSays != (n == 3)) order = false; } } }
+        if (n != 3 || s.gr != TOP) order = false; if (hi - lo < .6 * s.H || hi - lo > 5 * s.H) edge = false; }
+      CHECK(order, "tavla: tekst foer og etter at dyret vaakner, og saa sier dyret noe"); CHECK(calm, "han staar stille mens teksten kan leses"); CHECK(edge && kinds[0] && kinds[1] && kinds[2] && kinds[3], "alle fire dyr kommer, innenfor plassen: %d %d %d %d", kinds[0], kinds[1], kinds[2], kinds[3]); }
+    { World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1); Sim s = on(w, 1, 900); s.catchMouse = false; s.play(DRAW); while (s.act < 1) s.step(D, w, -999, -999, 0); double was = s.stage; for (int i = 0; i < 40; i++) { w.wins[0].r.l += 3; w.wins[0].r.r += 3; s.step(D, w, -999, -999, 0); } CHECK(s.st == DRAW && std::fabs(s.stage - was - 120) < 1, "tavla foelger med naar vinduet flyttes"); }
     // long random run, two screens of different height, windows moving about
     std::map<std::string,int> seen; std::map<std::string,int> why; bool sane = true;
     for (int seed = 0; seed < 20; seed++) {
@@ -111,7 +118,7 @@ int main() {
         }
     }
     CHECK(sane, "6,7 timer simulert uten at han forsvinner eller henger fast i lufta");
-    CHECK(seen.size() == 31, "alle %zu tilstander er brukt", seen.size());
+    CHECK(seen.size() == 32, "alle %zu tilstander er brukt", seen.size());
     for (auto& k : seen) printf("  %s %.1f%%", k.first.c_str(), k.second / (60. * 1200 * 20) * 100); puts("");
     for (auto& k : why) printf("  %s", k.first.c_str()); puts("");
     return bad;

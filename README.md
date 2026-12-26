@@ -27,7 +27,10 @@ Omtrent hvert halve minutt finner han på noe selv, og du kan velge om han skal 
 - jobber på datamaskinen eller leser en bok
 - kaster papirfly
 - flyr med ballonger, kjører bil, går på ski, kjører snowboard og tryller, og sier noe i en **snakkeboble**
+- tegner et dyr på en tavle, og så blir det levende: grisen jager ham, elefanten spruter vann på ham, hunden henter pinner og høna legger egg som klekkes. Historiene slutter ikke alltid likt
 - tar en lur
+
+![Strekmann tegner dyr som blir levende](bilder/tavla.png)
 
 Er PC-en urørt i tre minutter, legger han seg til å sove. Han skjuler seg når du ser film eller spiller i fullskjerm.
 
