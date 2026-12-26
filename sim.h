@@ -509,6 +509,7 @@ struct Sim {
         if ((wishT -= dt) < 0) { wish = STAND; wishAny = false; wishVar = -1; return; }
         double a, b;
         if ((gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || !span(w, a, b)) return;
+        if (lift > .5) { fall("asked"); return; }                // comes down from the balloons first
         if (wishAny) {                                           // the next one in the bag
             size_t i = 0; while (i < bag.size() && bag[i] == SLEEP) i++;
             if (i == bag.size()) { fillBag(); i = bag[0] == SLEEP; }
