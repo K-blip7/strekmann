@@ -1,0 +1,71 @@
+# Strekmann
+
+En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskantene og oppgavelinja, klatrer opp på vinduer, hopper mellom dem, prøver å fange musa og faller av hvis du flytter vinduet hans for fort.
+
+![Noe av det Strekmann finner på når han kjeder seg](bilder/aktiviteter.png)
+
+## Last ned
+
+**[Last ned Strekmann.exe](https://github.com/K-blip7/strekmann/releases/latest/download/Strekmann.exe)** (Windows 10 eller 11, 64-bit)
+
+1. Last ned filen og legg den et fast sted, for eksempel i Dokumenter.
+2. Dobbeltklikk på den. Det er ingen installasjon, og du trenger ikke administratorrettigheter.
+3. Vil du ha ham der hver gang PC-en starter, klikker du på ikonet ved klokka og velger **Start med Windows**.
+
+Programmet er ikke digitalt signert, så Windows kan vise en advarsel første gang. Velg **Mer info** og **Kjør likevel** hvis du stoler på filen. Du kan også bygge den selv, se nederst.
+
+## Når han kjeder seg
+
+Får han være i fred en stund, finner han på noe selv:
+
+- spretter med ball
+- løper, hopper og slår salto
+- hopper tau
+- synger (uten lyd)
+- danser disco, twist, cancan, robot og halling
+- steker pannekaker
+- kaster papirfly
+- tar en lur
+
+Er PC-en urørt i tre minutter, legger han seg til å sove. Han skjuler seg når du ser film eller spiller i fullskjerm.
+
+## Innstillinger
+
+Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
+
+| Valg | Hva det gjør |
+|---|---|
+| Pause | gjemmer ham til du slår det av igjen |
+| Farge og Størrelse | ni farger eller din egen, og fire størrelser |
+| Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
+| Prøver å fange musa | slår musejakten av eller på |
+| Start med Windows | starter ham sammen med PC-en |
+| Hurtigtast for å avslutte | Ctrl+Alt+Q er valgt fra start |
+
+Musklikk går rett gjennom ham, så han er aldri i veien for det du skal trykke på.
+
+## Fjerne ham
+
+Slå av **Start med Windows**, velg **Avslutt** og slett `Strekmann.exe`. Innstillingene ligger i mappen `%APPDATA%\Strekmann`, som også kan slettes.
+
+## Bygge selv
+
+Trenger MinGW-w64, for eksempel på Ubuntu:
+
+```sh
+sudo apt install g++-mingw-w64-x86-64
+bash build.sh
+```
+
+Oppførselen ligger i `sim.h`, uten Windows-kall, og kan testes på alle systemer:
+
+```sh
+g++ -std=c++17 -O2 test.cpp -o test && ./test
+```
+
+| Fil | Innhold |
+|---|---|
+| `sim.h` | bevegelse, oppførsel og kroppsstillinger |
+| `main.cpp` | vinduer, tegning, meny og innstillinger |
+| `test.cpp` | tester |
+| `helper.cpp` | testvindu til utvikling |
