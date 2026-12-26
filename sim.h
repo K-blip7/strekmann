@@ -70,7 +70,7 @@ struct Sim {
     bool catchMouse = true;                  // on: he goes after it almost wherever it is; off: he only waves when it is close
     double eager = 0;                        // seconds left of "go and get it now": just switched on, or asked for in the menu
     void setCatch(bool on) { catchMouse = on; eager = on ? 20 : 0; }
-    bool hunting() const { return catchMouse || eager > 0; }
+    bool hunting() const { return (catchMouse && calm < 1) || eager > 0; }
     // can he get there from the edge he is on? By jumping up, or by diving from the end or the middle of it
     bool reachable(const World& w) const {
         double a, b; if (!span(w, a, b) || monAt(w, mx, my) != monAt(w, x, y - 1)) return false;
@@ -87,9 +87,12 @@ struct Sim {
     double idle = 0, sleepAfter = 180, roamAfter = 20;
     double bored = 10, boredBusy = 10, boredAlone = 8;  // seconds since he last played; limits while the PC is in use / left alone
     double rest = .35, drive = .7;           // how long he sits still between things, and how often he gets up again
-    void setLevel(int n) {                   // calm, normal, active, very active
-        static const double L[4][4] = {{90, 30, 1.2, .3}, {10, 8, .35, .7}, {4, 3, .18, .8}, {0, 0, .06, .9}};
-        n = std::clamp(n, 0, 3); boredBusy = L[n][0]; boredAlone = L[n][1]; rest = L[n][2]; drive = L[n][3];
+    double calm = 0; bool resting = false; int things = 0;       // how often he only sits, reads or sleeps; doing that now; how many things he has done
+    bool shy() const { return calm > .5; }                       // the calm levels: gets no livelier when the PC is left alone
+    double mousePause = 25;                                      // the shortest time between two hunts for the mouse he starts himself
+    void setLevel(int n) {                   // still, calm, medium, active, very active
+        static const double L[5][6] = {{1e18, 1e18, 1, 0, 1, 1e9}, {545, 545, .9, .5, .75, 600}, {255, 255, .6, .6, .5, 300}, {60, 52, .5, .6, .15, 25}, {10, 8, .35, .7, 0, 25}};
+        n = std::clamp(n, 0, 4); mousePause = L[n][5]; coolMouse = 5; boredBusy = L[n][0]; boredAlone = L[n][1]; rest = L[n][2]; drive = L[n][3]; calm = L[n][4];
     }
     St wish = STAND; bool wishAny = false; int wishVar = -1; double wishT = 0;   // asked for from the menu (STAND = nothing)
     St nextAct = STAND; int var = 0, lastDance = -1; std::vector<St> bag;
@@ -457,7 +460,7 @@ struct Sim {
     bool planPlay(double a, double b, bool nap = true) {
         if (bag.empty()) { bag = {BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ, BALLOONS, CAR, SKI, BOARD, MAGIC, DRAW, DRAW, SLEEP}; std::shuffle(bag.begin(), bag.end(), rng); }
         for (size_t i = 0; i < bag.size(); i++) {
-            if (bag[i] == SLEEP && !nap) continue;
+            if (bag[i] == SLEEP && !nap) continue; if (shy() && (bag[i] == SLEEP || bag[i] == READ)) continue;      // he does those anyway
             double m = room(bag[i]) * H; if (b - a < 2 * m + 4) continue;
             nextAct = bag[i]; bag.erase(bag.begin() + i);
             walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3; return true;
@@ -475,7 +478,7 @@ struct Sim {
         nextAct = wish; wish = STAND; walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3;
     }
     void play(St s) {
-        bored = 0; said = 0; bubble.clear(); pace = 1; beastSays = false; int v = wishVar; wishVar = -1;
+        bored = 0; resting = false; things++; said = 0; bubble.clear(); pace = 1; beastSays = false; int v = wishVar; wishVar = -1;
         switch (s) {
         case BALL: go(s, 3.1 * 4); break;
         case RUN: tx = x; go(s, rnd(5, 9)); break;
@@ -504,8 +507,18 @@ struct Sim {
         plan = 0;
         double a, b; if (!span(w, a, b)) { fall("no-support"); return; }
         if (idle > sleepAfter) { go(SLEEP); return; }
-        bool roam = idle > roamAfter; auto sg = segs(w);
+        bool roam = idle > roamAfter && !shy(); auto sg = segs(w);
         if (bored > (roam ? boredAlone : boredBusy) && rnd() < .9 && planPlay(a, b)) return;
+        if (!roam && rnd() < calm) {                             // just being there
+            double q = rnd();
+            if (q < (gr == FLOOR ? .15 : .03) && planClimb(w, sg, a, b)) return;      // up on a window, where he can dangle his legs
+            q = rnd(); if (rnd() < .3) face = -face;
+            if (q < .28 && b - a > 2 * room(READ) * H + 4 && x > a + room(READ) * H && x < b - room(READ) * H) { bubble.clear(); go(READ, rnd(40, 100) * rest); resting = true; }
+            else if (q < .5) go(SLEEP, rnd(40, 130) * rest);
+            else if (q < .62) go(STAND, rnd(6, 16));
+            else go(SIT, rnd(30, 90) * rest);
+            return;
+        }
         double r = rnd();
         double act = roam ? .85 : drive;
         if (r < act) {
@@ -587,10 +600,11 @@ struct Sim {
             if (lift > .3) fall("eager"); else { bubbleT = std::max(bubbleT, bubbleDur - .25); plan = 0; go(CHASE); }
         } else if ((gr == TOP || gr == FLOOR) && still && coolMouse <= 0 && ms < 500 * k) {
             double dx = mx - x, up = y - my;
-            if (catchMouse ? idle < 60 && reachable(w) : idle < 4 && std::fabs(dx) < 4 * H && up > -.1 * H && up < 3 * H) {
+            bool hunt = catchMouse && calm < 1;
+            if (hunt ? idle < 60 && reachable(w) : calm < 1 && idle < 4 && std::fabs(dx) < 4 * H && up > -.1 * H && up < 3 * H) {
                 if (std::fabs(dx) > 3) face = dx > 0 ? 1 : -1;
-                if (catchMouse) { plan = 0; go(CHASE); } else go(WAVE, 1.8);
-                coolMouse = rnd(25, 60);
+                if (hunt) { plan = 0; go(CHASE); } else go(WAVE, 1.8);
+                coolMouse = hunt ? mousePause * rnd(1, mousePause > 25 ? 1.2 : 2.4) : rnd(25, 60);
             }
         }
 
@@ -651,7 +665,7 @@ struct Sim {
             swing = std::clamp(swing, -1.2, 1.2);
             x = mx; y = my + REACH * H;
             if (t > dur || ms > 2600 * k || !hunting()) {
-                eager = 0; coolMouse = rnd(40, 80); coolKnock = 1;
+                eager = 0; coolMouse = std::max(coolMouse, rnd(40, 80)); coolKnock = 1;
                 fall(ms > 2600 * k ? "shaken-off" : "let-go", std::clamp(mvx * .4, -12 * H, 12 * H), std::clamp(mvy * .3, -8 * H, 8 * H));
             }
             break; }
@@ -659,7 +673,7 @@ struct Sim {
         case BALL: case RUN: case HOP: case ROPE: case SING: case DANCE: case COOK: case PLANE: case BREAD: case CAKE: case WORK: case READ:
         case BALLOONS: case CAR: case SKI: case BOARD: case MAGIC: case DRAW: {
             double a, b, edge = st == CAR ? .75 : st == RUN || st == DRAW ? .3 : .45, m = (rides(st) || st == DRAW ? edge : room(st) * .9) * H; if (!span(w, a, b)) { fall("no-room"); break; }
-            if (t > dur || x < a + m || x > b - m) { bored = 0; go(STAND, rnd(1, 2.5)); break; }
+            if (t > dur || x < a + m || x > b - m) { if (!resting) bored = 0; resting = false; go(STAND, rnd(1, 2.5)); break; }
             if (st == BALLOONS && t < 1) flyH = std::clamp((y - monAt(w, x, y - 1)->full.t) / H - 2.4, .4, 2.2);
             if (rides(st)) {
                 double go = st == RUN ? 1 : std::clamp(std::min(t - (st == CAR ? 2.2 : 1), dur - t - 1.2), 0.0, 1.0);    // sets off and stops softly

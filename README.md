@@ -16,7 +16,7 @@ Programmet er ikke digitalt signert, så Windows kan vise en advarsel første ga
 
 ## Når han kjeder seg
 
-Omtrent hvert halve minutt finner han på noe selv, og du kan velge om han skal være roligere eller mer aktiv. Du kan også be ham om det når som helst: trykk **Ctrl+Alt+S**, så finner han på noe tilfeldig, eller velg selv under **Gjør noe nå** i menyen:
+Som standard er han rolig: han sitter, leser og sover, og finner på noe omtrent hvert tiende minutt. Under **Hvor aktiv han er** kan du velge om han skal gjøre mer, eller bare være der. Du kan også be ham om det når som helst: trykk **Ctrl+Alt+S**, så finner han på noe tilfeldig, eller velg selv under **Gjør noe nå** i menyen:
 
 - spretter med ball
 - løper, hopper og slår salto
@@ -45,9 +45,9 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Gjør noe nå | ber ham gjøre en bestemt ting med en gang |
 | Pause | gjemmer ham til du slår det av igjen |
 | Farge og Størrelse | ni farger eller din egen, og fire størrelser |
-| Hvor aktiv han er | rolig, normal, aktiv eller veldig aktiv |
+| Hvor aktiv han er | **stille** (sitter, leser og sover, klatrer opp på et vindu av og til), **rolig** (noe nytt hvert 10. minutt, standard), **middels** (hvert 5. minutt), **aktiv** (hvert 1,5 minutt) eller **svært aktiv** (hvert halve minutt) |
 | Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
-| Prøver å fange musa | på: han løper og hopper etter musa og henger seg fast. Av: han bare vinker. Du kan også velge **Jag musa** under **Gjør noe nå** |
+| Prøver å fange musa | på: han løper og hopper etter musa og henger seg fast, sjeldnere jo roligere han er, og aldri på **stille**. Av: han bare vinker. Du kan også velge **Jag musa** under **Gjør noe nå** |
 | Rediger snakkebobler | hva han sier. Du kan skrive flere tekster til hver bevegelse, og han velger en tilfeldig |
 | Start med Windows | starter ham sammen med PC-en |
 | Oppdater automatisk | installerer nye versjoner av seg selv når han starter. Er av fra start |
