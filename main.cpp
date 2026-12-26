@@ -15,7 +15,7 @@
 using namespace Gdiplus;
 
 enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1, HK_ACT,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900 };
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900 };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
@@ -32,21 +32,21 @@ static const ActItem acts[] = {{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"
 static const int ACTS = sizeof acts / sizeof *acts;
 
 static HINSTANCE hi; static HWND hwnd, owner, bub, dlg; static Sim sim; static World world;
-static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q', akey = 'S', level = 1; static bool quitting, paused, shown = true, hotkeyOk = true, akeyOk = true;
+static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q', akey = 'S', level = 1; static bool quitting, paused, shown = true, hotkeyOk = true, akeyOk = true, autoUpd;
 static std::wstring ini; static UINT taskbarMsg; static HICON icon;
 static HDC mem; static HBITMAP dib; static void* bits; static int cw, ch;
 static LARGE_INTEGER freq, prevT; static double enumAge = 9, topAge = 0;
 
 static void save() {
     auto w = [](const wchar_t* k, int v) { WritePrivateProfileStringW(L"Strekmann", k, std::to_wstring(v).c_str(), ini.c_str()); };
-    w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"HurtigtastFinnPaa", akey); w(L"Aktivitet", level); w(L"FangMusa", sim.catchMouse);
+    w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"HurtigtastFinnPaa", akey); w(L"Aktivitet", level); w(L"FangMusa", sim.catchMouse); w(L"OppdaterAutomatisk", autoUpd);
 }
 static void load() {
     wchar_t p[MAX_PATH]; SHGetFolderPathW(0, CSIDL_APPDATA, 0, 0, p);
     ini = std::wstring(p) + L"\\Strekmann"; CreateDirectoryW(ini.c_str(), 0); ini += L"\\innstillinger.ini";
     auto r = [](const wchar_t* k, int d) { return (int)GetPrivateProfileIntW(L"Strekmann", k, d, ini.c_str()); };
     color = r(L"Farge", color) & 0xFFFFFF; size_ = std::clamp(r(L"Storrelse", 72), 30, 300);
-    limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); akey = r(L"HurtigtastFinnPaa", 'S'); level = std::clamp(r(L"Aktivitet", 1), 0, 3); sim.setLevel(level); sim.catchMouse = r(L"FangMusa", 1) != 0;
+    limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); akey = r(L"HurtigtastFinnPaa", 'S'); level = std::clamp(r(L"Aktivitet", 1), 0, 3); sim.setLevel(level); sim.catchMouse = r(L"FangMusa", 1) != 0; autoUpd = r(L"OppdaterAutomatisk", 0) != 0;
 }
 static const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static bool autoOn() { return RegGetValueW(HKEY_CURRENT_USER, RUNKEY, L"Strekmann", RRF_RT_REG_SZ, 0, 0, 0) == ERROR_SUCCESS; }
@@ -62,11 +62,13 @@ static void setKey() {
     akeyOk = !akey || RegisterHotKey(hwnd, HK_ACT, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, akey);
 }
 
-// ---- newer version? version.h is read from GitHub once a day; the program itself is fetched only when the user asks ----
+// ---- newer version? version.h is read from GitHub once a day; the program itself is fetched when the user asks,
+// or right after he has started if "Oppdater automatisk" is on ----
 static const wchar_t* PAGE = L"https://github.com/K-blip7/strekmann#last-ned";
 static const wchar_t* MUTEX = L"Local\\StrekmannEnkel";
 static int newest; static ULONGLONG checked;    // major * 1000 + minor; time of the last answer
-static bool fetching, asking; static HANDLE mutex;
+static bool fetching, asking, silent; static HANDLE mutex;     // silent: an automatic update, which never shows a message
+static ULONGLONG born; static const ULONGLONG STARTUP = 10 * 60 * 1000;       // counts as "at startup": the network may come late
 static int verNum(const char* s) {              // the first "major.minor" in quotes, 0 if there is none
     int a, b; for (; (s = strchr(s, '"')); s++) if (sscanf(s, "\"%3d.%3d\"", &a, &b) == 2 && a >= 0 && b >= 0) return a * 1000 + b;
     return 0;
@@ -129,13 +131,15 @@ static DWORD WINAPI programThread(LPVOID want) {
     }
     PostMessageW(owner, M_FETCHED, ok, 0); return 0;
 }
-static void startUpdate() {
-    if (fetching) return;
+static void startUpdate(bool byItself = false) {
+    if (fetching) { if (!byItself) silent = false; return; }
+    silent = byItself;
     HANDLE t = CreateThread(0, 0, programThread, (LPVOID)(INT_PTR)newest, 0, 0); if (t) { fetching = true; CloseHandle(t); }
 }
 // swaps the files and starts the new one; everything is put back if a step fails
 static void finishUpdate(bool ok) {
     std::wstring me = self(), old = me + L".gammel", fresh = me + L".ny"; fetching = false;
+    if (silent && (dlg || !autoUpd)) { DeleteFileW(fresh.c_str()); return; }           // not while the user is writing texts
     if (ok) {
         if ((ok = MoveFileExW(me.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING))) {   // a running program may be renamed, not overwritten
             if ((ok = MoveFileExW(fresh.c_str(), me.c_str(), 0))) {
@@ -149,13 +153,14 @@ static void finishUpdate(bool ok) {
         }
         DeleteFileW(fresh.c_str());
     }
+    if (silent) return;                         // the menu still offers it
     if (MessageBoxW(0, L"Strekmann fikk ikke oppdatert seg selv. Den gamle versjonen virker som før.\n\nVil du åpne nedlastingssiden i stedet?", L"Strekmann", MB_YESNO | MB_ICONINFORMATION) == IDYES)
         ShellExecuteW(0, L"open", PAGE, 0, 0, SW_SHOWNORMAL);
 }
 
 static void gotVersion(int v, bool asked) {
     if (v) { newest = v; checked = GetTickCount64(); }
-    if (!asked) return;
+    if (!asked) { if (autoUpd && v > verNum("\"" VER_TEXT "\"") && GetTickCount64() - born < STARTUP) startUpdate(true); return; }
     const wchar_t* T = L"Strekmann"; int mine = verNum("\"" VER_TEXT "\"");
     if (!v) MessageBoxW(0, L"Fikk ikke sjekket om det finnes en ny versjon. Er du på nett?", T, MB_ICONINFORMATION);
     else if (v <= mine) MessageBoxW(0, (L"Du har den nyeste versjonen (" + verText(mine) + L").").c_str(), T, MB_ICONINFORMATION);
@@ -384,6 +389,26 @@ static void pause(bool on) {
     if (on) { KillTimer(hwnd, 1); ShowWindow(hwnd, SW_HIDE); shown = false; drawBubble(); }
     else { QueryPerformanceCounter(&prevT); enumAge = 9; sim.haveMouse = false; SetTimer(hwnd, 1, 15, 0); }
 }
+// the line about a new version is drawn here, because Windows has no coloured menu text
+static std::wstring news;
+static HFONT menuFont() {
+    POINT p; GetCursorPos(&p); HMODULE u = GetModuleHandleW(L"user32.dll"), sh = LoadLibraryW(L"shcore.dll"); NONCLIENTMETRICSW n{}; n.cbSize = sizeof n;
+    typedef BOOL (WINAPI *P)(UINT, UINT, PVOID, UINT, UINT); typedef HRESULT (WINAPI *G)(HMONITOR, int, UINT*, UINT*);
+    P sp = (P)(void*)GetProcAddress(u, "SystemParametersInfoForDpi"); G gd = sh ? (G)(void*)GetProcAddress(sh, "GetDpiForMonitor") : 0; UINT x = 96, y = 96;
+    if (!sp || !gd || FAILED(gd(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), 0, &x, &y)) || !sp(SPI_GETNONCLIENTMETRICS, sizeof n, &n, 0, x)) SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof n, &n, 0);
+    n.lfMenuFont.lfWeight = FW_BOLD; return CreateFontIndirectW(&n.lfMenuFont);
+}
+static void newsSize(MEASUREITEMSTRUCT* i) {
+    HDC dc = GetDC(0); HFONT f = menuFont(); HGDIOBJ o = SelectObject(dc, f); SIZE s{}; GetTextExtentPoint32W(dc, news.c_str(), (int)news.size(), &s);
+    SelectObject(dc, o); DeleteObject(f); ReleaseDC(0, dc); i->itemWidth = s.cx + s.cy; i->itemHeight = s.cy * 3 / 2;
+}
+static void newsDraw(DRAWITEMSTRUCT* i) {
+    HIGHCONTRASTW hc{}; hc.cbSize = sizeof hc; SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0); bool sel = i->itemState & ODS_SELECTED;
+    FillRect(i->hDC, &i->rcItem, GetSysColorBrush(sel ? COLOR_HIGHLIGHT : COLOR_MENU)); SetBkMode(i->hDC, TRANSPARENT);
+    SetTextColor(i->hDC, sel ? GetSysColor(COLOR_HIGHLIGHTTEXT) : hc.dwFlags & HCF_HIGHCONTRASTON ? GetSysColor(COLOR_MENUTEXT) : RGB(200, 20, 20));
+    HFONT f = menuFont(); HGDIOBJ o = SelectObject(i->hDC, f); SIZE s{}; GetTextExtentPoint32W(i->hDC, L"x", 1, &s); RECT r = i->rcItem; r.left += s.cy * 5 / 4;
+    DrawTextW(i->hDC, news.c_str(), -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX); SelectObject(i->hDC, o); DeleteObject(f);
+}
 static void menu() {
     HMENU m = CreatePopupMenu(), mc = CreatePopupMenu(), ms = CreatePopupMenu(), mf = CreatePopupMenu(), mk = CreatePopupMenu(), ma = CreatePopupMenu(), mt = CreatePopupMenu(), ml = CreatePopupMenu();
     bool std_ = false; for (int i = 0; i < 9; i++) { bool on = cols[i].c == color; std_ |= on; AppendMenuW(mc, on ? MF_CHECKED : 0, C_COL + i, cols[i].n); }
@@ -392,8 +417,8 @@ static void menu() {
     for (int i = 0; i < 3; i++) AppendMenuW(mf, limits[i].v == limit_ ? MF_CHECKED : 0, C_FALL + i, limits[i].n);
     for (int i = 0; i < 4; i++) AppendMenuW(mk, keys[i].v == key_ ? MF_CHECKED : 0, C_KEY + i, keys[i].n);
     if (newest > verNum("\"" VER_TEXT "\"")) {
-        std::wstring n = fetching ? L"Laster ned versjon " + verText(newest) + L"…" : L"★ Oppdater til versjon " + verText(newest) + L" og start på nytt";
-        AppendMenuW(m, fetching ? MF_GRAYED : 0, C_UPDATE, n.c_str()); SetMenuDefaultItem(m, C_UPDATE, FALSE); AppendMenuW(m, MF_SEPARATOR, 0, 0);
+        news = fetching ? L"Laster ned versjon " + verText(newest) + L"…" : L"★ Oppdater til versjon " + verText(newest) + L" og start på nytt";
+        if (fetching) AppendMenuW(m, MF_GRAYED, C_UPDATE, news.c_str()); else AppendMenuW(m, MF_OWNERDRAW, C_UPDATE, 0); SetMenuDefaultItem(m, C_UPDATE, FALSE); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     }
     for (int i = 0; i < 4; i++) AppendMenuW(ml, levels[i].v == level ? MF_CHECKED : 0, C_LEVEL + i, levels[i].n);
     std::wstring any = L"Finn på noe"; for (int i = 0; i < 4; i++) { AppendMenuW(mt, akeys[i].v == akey ? MF_CHECKED : 0, C_AKEY + i, akeys[i].n); if (akey && akeyOk && akeys[i].v == akey) any += std::wstring(L"\t") + akeys[i].n; }
@@ -403,7 +428,7 @@ static void menu() {
     AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, L"Pause (gjem ham)"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     AppendMenuW(m, MF_POPUP, (UINT_PTR)mc, L"Farge"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ms, L"Størrelse"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, L"Hvor aktiv han er"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mf, L"Hvor lett han faller");
     AppendMenuW(m, sim.catchMouse ? MF_CHECKED : 0, C_CATCH, L"Prøver å fange musa"); AppendMenuW(m, 0, C_TEXTS, L"Rediger snakkebobler…"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
-    AppendMenuW(m, autoOn() ? MF_CHECKED : 0, C_AUTO, L"Start med Windows"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mt, L"Hurtigtast for å finne på noe"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mk, L"Hurtigtast for å avslutte");
+    AppendMenuW(m, autoOn() ? MF_CHECKED : 0, C_AUTO, L"Start med Windows"); AppendMenuW(m, autoUpd ? MF_CHECKED : 0, C_AUTOUPD, L"Oppdater automatisk"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mt, L"Hurtigtast for å finne på noe"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mk, L"Hurtigtast for å avslutte");
     AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_GRAYED, 0, L"Versjon " VER_TEXT); AppendMenuW(m, asking || fetching ? MF_GRAYED : 0, C_CHECK, L"Se etter ny versjon"); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
     POINT p; GetCursorPos(&p); SetForegroundWindow(owner); TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, owner, 0); PostMessageW(owner, WM_NULL, 0, 0); DestroyMenu(m);
 }
@@ -416,7 +441,8 @@ static void command(int c) {
     if (c == C_AUTO) { setAuto(!autoOn()); return; }
     if (c == C_ANY) { if (paused) pause(false); sim.askAny(); return; }
     if (c >= C_ACT && c < C_ACT + ACTS) { if (paused) pause(false); sim.ask(acts[c - C_ACT].s, acts[c - C_ACT].v); return; }
-    if (c == C_CATCH) sim.catchMouse = !sim.catchMouse;
+    if (c == C_AUTOUPD) autoUpd = !autoUpd;
+    else if (c == C_CATCH) sim.catchMouse = !sim.catchMouse;
     else if (c == C_CUSTOM) {
         static COLORREF cust[16]; CHOOSECOLORW cc{}; cc.lStructSize = sizeof cc; cc.hwndOwner = owner; cc.rgbResult = color; cc.lpCustColors = cust; cc.Flags = CC_FULLOPEN | CC_RGBINIT;
         if (ChooseColorW(&cc)) color = cc.rgbResult; if (quitting) return;
@@ -436,7 +462,9 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case M_VERSION: gotVersion((int)w, l != 0); return 0;
     case M_FETCHED: finishUpdate(w != 0); return 0;
-    case WM_TIMER: if (h == owner) checkVersion(); else if (!paused) tick(); return 0;
+    case WM_TIMER: if (h == owner && w == 2) { if (checked || !autoUpd || GetTickCount64() - born > STARTUP) KillTimer(h, 2); else checkVersion(); } else if (h == owner) checkVersion(); else if (!paused) tick(); return 0;
+    case WM_MEASUREITEM: if (((MEASUREITEMSTRUCT*)l)->CtlType == ODT_MENU) { newsSize((MEASUREITEMSTRUCT*)l); return TRUE; } break;
+    case WM_DRAWITEM: if (((DRAWITEMSTRUCT*)l)->CtlType == ODT_MENU) { newsDraw((DRAWITEMSTRUCT*)l); return TRUE; } break;
     case M_TRAY: if (LOWORD(l) == WM_RBUTTONUP || LOWORD(l) == WM_LBUTTONUP) menu(); return 0;
     case WM_COMMAND: command(LOWORD(w)); return 0;
     case WM_HOTKEY: if (w == HK_ACT) command(C_ANY); else DestroyWindow(h); return 0;
@@ -463,7 +491,7 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
     scan(); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     sim.H = size_; sim.x = wa.left + (wa.right - wa.left) * sim.rnd(.2, .8); sim.y = wa.top + 10; sim.fall("start");
     tray(NIM_ADD); setKey(); draw(); ShowWindow(hwnd, SW_SHOWNOACTIVATE); SetTimer(hwnd, 1, 15, 0);
-    checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0);
+    born = GetTickCount64(); checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0); if (autoUpd) SetTimer(owner, 2, 60 * 1000, 0);
     MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { if (dlg && IsDialogMessageW(dlg, &m)) continue; TranslateMessage(&m); DispatchMessageW(&m); }
     GdiplusShutdown(gt); return 0;
 }

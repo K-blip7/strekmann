@@ -68,7 +68,11 @@ int main() {
         s.texts[k].clear(); s.speak(k); if (s.bubble.empty()) kept = false; }
       CHECK(shown, "alle standardtekstene kommer, og boblen forsvinner etterpaa"); CHECK(varied, "aldri samme tekst to ganger paa rad"); CHECK(kept, "egne tekster brukes, tom liste gir standard"); }
     { World w = base(); Sim s = on(w, 1, 650); s.play(BALLOONS); while (s.t < 6) s.step(D, w, -999, -999, 0); double up = s.y - s.lift * s.H; w.wins.clear(); s.step(D, w, -999, -999, 0); CHECK(s.st == FALL && std::fabs(s.y - up) < 20 && up < 400, "slipper ballongene der han henger naar vinduet lukkes"); }
-    { World w = base(); Sim s = on(w, 1, 650); s.play(CAR); while (s.bubble.empty() && s.t < 5) s.step(D, w, -999, -999, 0); bool had = !s.bubble.empty(); s.play(SKI); s.step(D, w, -999, -999, 0); CHECK(had && s.bubble.empty(), "gammel boble forsvinner naar han begynner paa noe nytt"); }
+    { World w = base(); Sim s = on(w, 1, 650); s.play(CAR); while (s.bubble.empty() && s.t < 7) s.step(D, w, -999, -999, 0); bool had = !s.bubble.empty(); s.play(SKI); s.step(D, w, -999, -999, 0); CHECK(had && s.bubble.empty(), "gammel boble forsvinner naar han begynner paa noe nytt"); }
+    { World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1); bool good = true; for (St a : {CAR, SKI, BOARD}) { Sim s = on(w, 1, 900); s.texts[a - BALLOONS] = {std::wstring(90, L'a'), std::wstring(90, L'b')}; s.play(a); double still = 0, far = 0; int lines = 0; bool was = false;
+      while (s.st == a) { double x = s.x; s.step(D, w, -999, -999, 0); double m = std::fabs(s.x - x); bool b = !s.bubble.empty(); if (b && !was) lines++; was = b; if (b) still = std::max({still, m, s.lift * 9}); else far += m; }
+        if (lines != 2 || still > .1 || far < 5 * s.H) good = false; }
+      CHECK(good, "bil, ski og snowboard staar stille mens han snakker, ogsaa med lange tekster, og er i fart ellers"); }
     // long random run, two screens of different height, windows moving about
     std::map<std::string,int> seen; std::map<std::string,int> why; bool sane = true;
     for (int seed = 0; seed < 20; seed++) {

@@ -77,6 +77,7 @@ struct Sim {
     double lad = 0, ladX = 0, ladY = 0, ladTx = 0, ladTy = 0, ladEnd = 0;   // ladder: how far out (0-1), foot, top, height where he lets go
     Texts texts[TALKS]; int lastText[TALKS]; int said = 0;   // his lines, and which one came last
     std::wstring bubble; double bubbleT = 0, bubbleDur = 0;  // what he is saying now
+    double pace = 1;                         // stops while he talks, so there is time to read
     double flyH = 2;                         // how high the balloons take him
     Sim() { for (int k = 0; k < TALKS; k++) { texts[k] = standardTexts(k); lastText[k] = -1; } }
     double lift = 0, spin = 0;               // off the ground (in H) and turned round while playing
@@ -237,12 +238,16 @@ struct Sim {
         int n = (int)T.size(), i = (int)(rnd() * n) % n; if (i == lastText[k]) i = (i + 1) % n;     // never the same twice in a row
         lastText[k] = i; bubble = T[i]; bubbleT = 0; bubbleDur = std::clamp(2.6 + .06 * bubble.size(), 3.0, 6.0);
     }
+    // is it time for the next line, or will it be in "ahead" seconds?
+    bool lineDue(int k, double ahead = 0) const {
+        static const double AT[TALKS] = {2.4, 5.4, 4.1, 4.1, 4.4}, AGAIN[TALKS] = {8.4, 13.6, 12.6, 12.6, 10.4};   // on snow: after the jumps
+        return (said == 0 && t + ahead > AT[k]) || (said == 1 && t + ahead > AGAIN[k] && dur - t > 3 && texts[k].size() > 1);
+    }
     void talk(double dt) {
-        static const double AT[TALKS] = {2.4, 2.8, 4.1, 4.1, 4.4}, AGAIN[TALKS] = {8.4, 8.8, 10.9, 10.9, 10.4};   // on snow: after the jumps
         bubbleT += dt; if (bubbleT > bubbleDur) bubble.clear();
         int k = st - BALLOONS;
         if (k < 0 || k >= TALKS) { bubbleT = std::max(bubbleT, bubbleDur - .25); return; }          // interrupted: it fades at once
-        if ((said == 0 && t > AT[k]) || (said == 1 && t > AGAIN[k] && dur - t > 3 && texts[k].size() > 1)) { said++; speak(k); if (st == SKI || st == BOARD) bubbleDur = std::min(bubbleDur, 4.6); }
+        if (lineDue(k)) { said++; speak(k); }
     }
     bool rides(St s) const { return s == RUN || s == CAR || s == SKI || s == BOARD; }
     bool planPlay(double a, double b, bool nap = true) {
@@ -266,7 +271,7 @@ struct Sim {
         nextAct = wish; wish = STAND; walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3;
     }
     void play(St s) {
-        bored = 0; said = 0; bubble.clear(); int v = wishVar; wishVar = -1;
+        bored = 0; said = 0; bubble.clear(); pace = 1; int v = wishVar; wishVar = -1;
         switch (s) {
         case BALL: go(s, 3.1 * 4); break;
         case RUN: tx = x; go(s, rnd(5, 9)); break;
@@ -280,7 +285,8 @@ struct Sim {
         case WORK: go(s, 16); break;
         case READ: go(s, 17); break;
         case BALLOONS: go(s, 15); break;
-        case CAR: case SKI: case BOARD: tx = x; go(s, 15.5); break;
+        case CAR: tx = x; go(s, 21.5); break;
+        case SKI: case BOARD: tx = x; go(s, 20.5); break;
         case MAGIC: go(s, 14); break;
         case PLANE: var = face > 0 ? 1 : -1; go(s, 4.4 * 3); break;
         default: go(SLEEP, rnd(12, 25)); break;   // a nap
@@ -440,6 +446,7 @@ struct Sim {
             if (st == BALLOONS && t < 1) flyH = std::clamp((y - monAt(w, x, y - 1)->full.t) / H - 2.4, .4, 2.2);
             if (rides(st)) {
                 double go = st == RUN ? 1 : std::clamp(std::min(t - (st == CAR ? 2.2 : 1), dur - t - 1.2), 0.0, 1.0);    // sets off and stops softly
+                if (st != RUN) { double want = bubble.empty() && !lineDue(st - BALLOONS, .8) ? 1 : 0; pace += std::clamp(want - pace, -1.6 * pdt, 1.2 * pdt); go *= pace; }
                 if (std::fabs(tx - x) < 2) {                 // turn and run the other way
                     double lo = a + m + .2 * H, hi = b - m - .2 * H; bool right = x < (lo + hi) / 2;
                     tx = right ? std::min(hi, x + rnd(3, 9) * H) : std::max(lo, x - rnd(3, 9) * H);
@@ -524,7 +531,7 @@ struct Sim {
     double canvasTop() const { return st == BALLOONS ? 4.8 : UP; }
     double canvasUp() const { return lad > 0 ? y - ladTy + 2 * H : canvasTop() * H; }
     // tricks on skis and snowboard: -1 on the ground, 0-1 through the air; n counts them
-    double trick(int& n) const { static const double J[4] = {1.8, 3.1, 8.8, 9.9}; for (n = 0; n < 4; n++) if (t >= J[n] && t < J[n] + .85) return (t - J[n]) / .85; return -1; }
+    double trick(int& n) const { static const double J[4] = {1.8, 3.1, 10.4, 11.5}; for (n = 0; n < 4; n++) if (t >= J[n] && t < J[n] + .85) return (t - J[n]) / .85; return -1; }
     static double ease(double u) { u = std::clamp(u, 0.0, 1.0); return u * u * (3 - 2 * u); }
     double carOut() const { return ease((t - .3) / 1.6) * ease((dur - t) / .7); }
     double canvasHeight() const { return lad > 0 ? ladY - ladTy + (2 + DOWN) * H : (canvasTop() + DOWN) * H; }
@@ -632,7 +639,7 @@ struct Sim {
         case CAR: { double k = ease(t / 1.9);
             if (t < 2) set({0,.44,1,0,.75-.8*k, .5-.3*k,.7-.6*k,-.1,.3-.2*k, .7+1.0*k+.08*std::sin(t*16)*(1-k),.15, .8+1.0*k,.15});     // heaves it up from the ground
             else if (dur - t < .8) set({0,.44,1,0,0, .12,.05,-.12,.05, .4,.3,-.3,.2});
-            else { rate = 20; double j = .012 * std::sin(phase * 2.3); bool wave = std::fmod(t, 5) > 3.6; set({0,.3+j,0,0,-.08, 1.35,.3,1.25,.3, 1.15+.06*std::sin(t*3),.25, wave ? 2.5+.4*std::sin(t*11) : 1.1,wave ? .3 : .3}); }
+            else { rate = 20; double j = .012 * std::sin(phase * 2.3); bool wave = !bubble.empty() && bubbleT > .5 && bubbleT < 2; set({0,.3+j,0,0,-.08, 1.35,.3,1.25,.3, 1.15+.06*std::sin(t*3),.25, wave ? 2.5+.4*std::sin(t*11) : 1.1,wave ? .3 : .3}); }
             break; }
         case SKI: { int n; double v = trick(n); rate = 24;
             if (v >= 0) { bool flip = n & 1; up = (flip ? .55 : .5) * 4 * v * (1 - v); if (flip) { turn = -2 * PI * ease(v); set({0,.4,1,0,.3, .9,1.3,.8,1.3, 1.6,.3,-1.4,-.2}); } else set({0,.44,1,0,.1, .95,.2,-.75,.2, 1.9,.2,-1.7,-.2}); }
@@ -721,7 +728,7 @@ struct Sim {
             Pt h{o.hx, o.hy}; std::vector<Pt> q; for (int i = 0; i <= 8; i++) { double a = PI * i / 8; q.push_back(from(h, -.15 * std::cos(a), .035 + .16 * std::sin(a))); }
             add(Prop::AREA, q, c, 0, true); add(Prop::LINE, {from(h, -.145, .045), from(h, .145, .045)}, 0xF7C531, .045, true, false); oval(from(h, 0, .215), .045, .045, 0xF7C531, true); };
         auto snow = [&] {
-            for (int i = 0; i < 6; i++) { double u = std::fmod(t * 1.6 + i / 6., 1); if (t > 1.2 && dur - t > 1.4 && lift < .05) oval(G(-.25 - .55 * u, .03 + .22 * u * (1 - u) * (1 + i % 3)), .035 * (1 - .5 * u), .035 * (1 - .5 * u), 0xCFE4F7, false, true, 1 - u); }
+            for (int i = 0; i < 6; i++) { double u = std::fmod(t * 1.6 + i / 6., 1); if (t > 1.2 && dur - t > 1.4 && lift < .05 && pace > .3) oval(G(-.25 - .55 * u, .03 + .22 * u * (1 - u) * (1 + i % 3)), .035 * (1 - .5 * u), .035 * (1 - .5 * u), 0xCFE4F7, false, true, 1 - u); }
             for (int i = 0; i < 9; i++) { double u = std::fmod(t * .22 + i * .37, 1); oval({(-1.2 + .3 * i + .08 * std::sin(t * 2 + i)) * H, (-1.6 + 1.55 * u) * H}, .018, .018, 0x9CC3E6, false, true, .9 * std::sin(PI * u)); } };
         switch (st) {
         case BALLOONS: {

@@ -45,6 +45,7 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Prøver å fange musa | slår musejakten av eller på |
 | Rediger snakkebobler | hva han sier. Du kan skrive flere tekster til hver bevegelse, og han velger en tilfeldig |
 | Start med Windows | starter ham sammen med PC-en |
+| Oppdater automatisk | installerer nye versjoner av seg selv når han starter. Er av fra start |
 | Hurtigtast for å finne på noe | Ctrl+Alt+S er valgt fra start |
 | Hurtigtast for å avslutte | Ctrl+Alt+Q er valgt fra start |
 | Se etter ny versjon | sjekker med en gang og tilbyr å oppdatere |
@@ -53,9 +54,11 @@ Musklikk går rett gjennom ham, så han er aldri i veien for det du skal trykke 
 
 ## Oppdatere
 
-Versjonsnummeret står nederst i menyen. Finnes det en nyere versjon, står det **★ Oppdater** øverst. Ett klikk laster den ned, bytter ut programmet og starter Strekmann på nytt. Innstillingene beholdes. Vil du sjekke med en gang, velger du **Se etter ny versjon**. Versjon 1.2 og eldre må byttes ut for hånd én gang.
+Versjonsnummeret står nederst i menyen. Finnes det en nyere versjon, står det **★ Oppdater** med rød skrift øverst. Ett klikk laster den ned, bytter ut programmet og starter Strekmann på nytt. Innstillingene beholdes. Vil du sjekke med en gang, velger du **Se etter ny versjon**.
 
-For å se etter nye versjoner henter programmet filen `version.h` herfra omtrent én gang i døgnet. Det sender ingen opplysninger om deg, og det installerer aldri noe uten at du velger det.
+Vil du slippe å tenke på det, slår du på **Oppdater automatisk**. Da oppdaterer han seg selv når han starter, for eksempel sammen med PC-en. Versjon 1.2 og eldre må byttes ut for hånd én gang.
+
+For å se etter nye versjoner henter programmet filen `version.h` herfra omtrent én gang i døgnet. Det sender ingen opplysninger om deg, og det installerer aldri noe uten at du velger det eller har slått på **Oppdater automatisk**.
 
 ## Fjerne ham
 
