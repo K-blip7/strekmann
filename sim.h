@@ -64,8 +64,23 @@ struct Sim {
     double mx = -1e6, my = -1e6, mvx = 0, mvy = 0; bool haveMouse = false;
     double coolMouse = 5, coolKnock = 0, swing = 0, swingV = 0;
     double fallSpeedLimit = 1200;            // px/s of the window (scaled by H/72)
-    bool catchMouse = true;                  // on: he runs after it from far away; off: he only waves when it is close
-    void setCatch(bool on) { catchMouse = on; if (on) coolMouse = 0; }
+    bool catchMouse = true;                  // on: he goes after it almost wherever it is; off: he only waves when it is close
+    double eager = 0;                        // seconds left of "go and get it now": just switched on, or asked for in the menu
+    void setCatch(bool on) { catchMouse = on; eager = on ? 20 : 0; }
+    bool hunting() const { return catchMouse || eager > 0; }
+    // can he get there from the edge he is on? By jumping up, or by diving from the end or the middle of it
+    bool reachable(const World& w) const {
+        double a, b; if (!span(w, a, b) || monAt(w, mx, my) != monAt(w, x, y - 1)) return false;
+        double goal = std::clamp(mx, a + .2 * H, std::max(a + .2 * H, b - .2 * H)), up = y - my;
+        return up < 14 * H && (gr == TOP || up > -.1 * H) && std::fabs(mx - goal) < 5 * H && std::fabs(goal - x) < 25 * H;
+    }
+    // time until his hands are at the height of the mouse on the way down, from where he is with speed v
+    double timeTo(double v) const { double g = grav(), h = my + REACH * H - y, q = v * v + 2 * g * h; return q < 0 ? .1 : std::max(.05, (-v + std::sqrt(q)) / g); }
+    void leap() {
+        double rise = std::max(0.0, y - my - REACH * H) + .5 * H; vy = -std::sqrt(2 * grav() * rise); vx = std::clamp((mx - x) / timeTo(vy), -14 * H, 14 * H);
+        ignore = 0; target = 0; tooFar = false; grabbing = true; gr = AIR; win = 0; go(JUMP);
+    }
+    bool touches() const { return std::fabs(mx - x) < .5 * H && my < y + .1 * H && my > y - (REACH + .35) * H; }
     double idle = 0, sleepAfter = 180, roamAfter = 20;
     double bored = 10, boredBusy = 10, boredAlone = 8;  // seconds since he last played; limits while the PC is in use / left alone
     double rest = .35, drive = .7;           // how long he sits still between things, and how often he gets up again
@@ -186,6 +201,15 @@ struct Sim {
         ladTx = ladX + (px - ladX) * (ladY - ladTy) / (ladY - ladEnd); lad = 0;
         attach(w, RUNGS, planId); go(LADDER);
     }
+    // can the side of a window be seen all the way from its top down to "from"? Other windows may lie over it
+    bool sideSeen(const World& w, intptr_t id, int s, double from) const {
+        for (size_t i = 0; i < w.wins.size(); i++) if (w.wins[i].id == id) {
+            const Rc& r = w.wins[i].r; double e = s < 0 ? r.l + 3 : r.r - 3, lo = r.t + 3, hi = std::min(from, r.b) - 3;
+            for (size_t j = 0; j < i; j++) { const Rc& c = w.wins[j].r; if (c.l < e && c.r > e && c.t < hi && c.b > lo) return false; }
+            return true;
+        }
+        return false;
+    }
     bool planClimb(const World& w, const std::vector<Seg>& sg, double a, double b) {
         struct C { intptr_t id; int s; double px; }; std::vector<C> c;
         for (auto& k : w.wins) {
@@ -195,8 +219,8 @@ struct Sim {
             double out = ladder ? LEAN * H : 0;
             for (auto& s : sg) if (s.id == k.id) {
                 double pl = k.r.l - .13 * H - out, pr = k.r.r + .13 * H + out;
-                if (s.l - k.r.l < .1 * H && pl > a + .1 * H && pl < b - .1 * H) c.push_back({k.id, -1, pl});
-                if (k.r.r - s.r < .1 * H && pr > a + .1 * H && pr < b - .1 * H) c.push_back({k.id, 1, pr});
+                if (s.l - k.r.l < .1 * H && pl > a + .1 * H && pl < b - .1 * H && sideSeen(w, k.id, -1, y)) c.push_back({k.id, -1, pl});
+                if (k.r.r - s.r < .1 * H && pr > a + .1 * H && pr < b - .1 * H && sideSeen(w, k.id, 1, y)) c.push_back({k.id, 1, pr});
             }
         }
         if (c.empty()) return false;
@@ -261,7 +285,7 @@ struct Sim {
         }
         bag.clear(); return false;
     }
-    void ask(St s, int v = -1) { wish = s; wishAny = false; wishVar = v; wishT = 20; }
+    void ask(St s, int v = -1) { if (s == CHASE) { eager = 20; return; } wish = s; wishAny = false; wishVar = v; wishT = 20; }
     void askAny() { wish = STAND; wishAny = true; wishVar = -1; wishT = 20; }   // whatever he likes, but no nap
     void grantWish(const World& w, double dt) {              // as soon as he has both feet on the ground and room for it
         if (wish == STAND && !wishAny) return;
@@ -316,12 +340,22 @@ struct Sim {
         else go(SIT, (roam ? rnd(3, 7) : rnd(8, 25)) * rest);
     }
 
+    // did the mouse pass through him on its way from (px, py)? A quick one can be past him before the next look
+    bool swept(double px, double py) const {
+        bool lying = st == SLEEP; double w2 = (lying ? .6 : .32) * H, foot = y - lift * H, lo[2] = {x - w2, foot - (lying ? .5 : 1.05) * H}, hi[2] = {x + w2, foot + .1 * H}, p[2] = {px, py}, d[2] = {mx - px, my - py}, a = 0, b = 1;
+        for (int i = 0; i < 2; i++) {
+            if (std::fabs(d[i]) < 1e-9) { if (p[i] < lo[i] || p[i] > hi[i]) return false; continue; }
+            double u = (lo[i] - p[i]) / d[i], v = (hi[i] - p[i]) / d[i]; a = std::max(a, std::min(u, v)); b = std::min(b, std::max(u, v));
+        }
+        return a <= b;
+    }
     // ---- step ----
     void step(double dt, const World& w, double cx, double cy, double idleSec) {
         if (w.mons.empty() || dt <= 0) return;
         double pdt = std::min(dt, .04), k = H / 72;
         clock += dt; t += dt; idle = idleSec; bored += dt;
-        coolMouse -= dt; coolKnock -= dt; ignoreT -= dt; missedT -= dt; if (ignoreT <= 0) ignore = 0;
+        eager -= dt; coolMouse -= dt; coolKnock -= dt; ignoreT -= dt; missedT -= dt; if (ignoreT <= 0) ignore = 0;
+        double wasX = haveMouse ? mx : cx, wasY = haveMouse ? my : cy;
         if (haveMouse) {
             double f = std::min(1.0, dt / .05);
             mvx += ((cx - mx) / dt - mvx) * f; mvy += ((cy - my) / dt - mvy) * f;
@@ -346,12 +380,13 @@ struct Sim {
                 else if (gr == SIDE) {
                     const Mon* m = monAt(w, x, y);
                     if (x < m->full.l || x > m->full.r) fall("no-room");
+                    else if (!sideSeen(w, win, side, y)) fall("covered");             // another window came in front
                 }
             }
         } else if (gr == RUNGS) {                             // the ladder slips if the window it leans on moves
             const Win* q = find(w, win);
             if (!q) fall("window-gone");
-            else if (std::fabs(side < 0 ? q->r.l - last.l : q->r.r - last.r) > 4 || std::fabs(q->r.b - last.b) > 4) fall("ladder", side * 2 * H, -H);
+            else if (std::fabs(side < 0 ? q->r.l - last.l : q->r.r - last.r) > 4 || std::fabs(q->r.b - last.b) > 4 || !sideSeen(w, win, side, q->r.b)) fall("ladder", side * 2 * H, -H);
         } else if (gr == FLOOR) {
             double f = floorY(w, x, y - 1);
             if (y < f - 3) fall("floor-gone"); else y = f;
@@ -359,18 +394,21 @@ struct Sim {
 
         // pushed by the mouse
         bool grounded = gr == TOP || gr == SIDE || gr == FLOOR || gr == RUNGS;
-        if (grounded && coolKnock <= 0 && ms > 700 * k && std::fabs(mx - x) < .32 * H && my < y - lift * H + .1 * H && my > y - lift * H - 1.05 * H) {
+        if (grounded && coolKnock <= 0 && ms > 700 * k && swept(wasX, wasY)) {
             coolKnock = 1; coolMouse = std::max(coolMouse, 6.0);
             double px = std::clamp(mvx * .45, -14 * H, 14 * H);
             y -= 2; fall("pushed", px, -6 * H);
         }
         // notices the mouse
-        if ((gr == TOP || gr == FLOOR) && (st == SIT || st == STAND || (st == WALK && plan == 0)) && coolMouse <= 0 && idle < 4 && ms < 500 * k) {
+        bool still = st == SIT || st == STAND || (st == WALK && plan == 0);
+        if (eager > 0 && (gr == TOP || gr == FLOOR) && (still || st == WALK || st == WAVE || st == SLEEP || playing(st))) {      // drops what he is doing
+            if (lift > .3) fall("eager"); else { bubbleT = std::max(bubbleT, bubbleDur - .25); plan = 0; go(CHASE); }
+        } else if ((gr == TOP || gr == FLOOR) && still && coolMouse <= 0 && ms < 500 * k) {
             double dx = mx - x, up = y - my;
-            if (std::fabs(dx) < (catchMouse ? 14 : 4) * H && up > -.1 * H && up < (catchMouse ? 4.5 : 3) * H) {
+            if (catchMouse ? idle < 60 && reachable(w) : idle < 4 && std::fabs(dx) < 4 * H && up > -.1 * H && up < 3 * H) {
                 if (std::fabs(dx) > 3) face = dx > 0 ? 1 : -1;
-                if (catchMouse) go(CHASE); else go(WAVE, 1.8);
-                coolMouse = rnd(12, 30);
+                if (catchMouse) { plan = 0; go(CHASE); } else go(WAVE, 1.8);
+                coolMouse = rnd(25, 60);
             }
         }
 
@@ -421,21 +459,17 @@ struct Sim {
             double goal = std::clamp(mx, a + .2 * H, std::max(a + .2 * H, b - .2 * H)), d = goal - x;
             if (std::fabs(d) > 3) { face = d > 0 ? 1 : -1; x += (d > 0 ? 1 : -1) * std::min(std::fabs(d), 5 * H * pdt); phase += pdt * 17; }
             double up = y - my;
-            if (t > 6 || up > 5 * H || up < -.4 * H || !catchMouse) { go(STAND, 1); break; }
-            if (std::fabs(mx - x) < .3 * H) {
-                if (up < (REACH + .15) * H) grab();
-                else {
-                    double g = grav(); vy = -std::sqrt(2 * g * (up - REACH * H + .12 * H)); vx = (mx - x) * 2;
-                    ignore = 0; target = 0; grabbing = true; gr = AIR; win = 0; go(JUMP);
-                }
-            }
+            if (t > 8 || !hunting() || (eager <= 0 && !reachable(w))) { go(STAND, 1); break; }
+            bool level = up > -.1 * H && up < (REACH + .15) * H;
+            if (level && std::fabs(mx - x) < .3 * H) grab();
+            else if (std::fabs(goal - x) < .3 * H || (!level && std::fabs(mx - x) < 1.5 * H)) { if (up < 16 * H) leap(); else go(STAND, 1); }
             break; }
         case HANG: {
             double ax = -mvx * .012 / k; swingV += ((-60 * swing) + ax * 60 - 3.5 * swingV) * pdt; swing += swingV * pdt;
             swing = std::clamp(swing, -1.2, 1.2);
             x = mx; y = my + REACH * H;
-            if (t > dur || ms > 2600 * k || !catchMouse) {
-                coolMouse = rnd(20, 40); coolKnock = 1;
+            if (t > dur || ms > 2600 * k || !hunting()) {
+                eager = 0; coolMouse = rnd(40, 80); coolKnock = 1;
                 fall(ms > 2600 * k ? "shaken-off" : "let-go", std::clamp(mvx * .4, -12 * H, 12 * H), std::clamp(mvy * .3, -8 * H, 8 * H));
             }
             break; }
@@ -463,7 +497,7 @@ struct Sim {
         talk(dt);
         pose(dt);
     }
-    void grab() { gr = MOUSE; win = 0; grabbing = false; swing = swingV = 0; go(HANG, rnd(3, 6)); }
+    void grab() { gr = MOUSE; win = 0; grabbing = false; swing = swingV = 0; go(HANG, rnd(3, 6)); if (eager > 0) eager = dur + 1; }
 
     void arrive(const World& w) {
         int pl = plan; plan = 0;
@@ -472,13 +506,13 @@ struct Sim {
             const Win* q = find(w, planId);
             if (q) {
                 double px = planSide < 0 ? q->r.l - .13 * H : q->r.r + .13 * H;
-                if (std::fabs(px - x) < .3 * H && q->r.t < y - .5 * H && q->r.b >= y - 4.2 * H) {
+                if (std::fabs(px - x) < .3 * H && q->r.t < y - .5 * H && q->r.b >= y - 4.2 * H && sideSeen(w, planId, planSide, y)) {
                     side = planSide; attach(w, SIDE, planId); go(CLIMB); return;
                 }
             }
         } else if (pl == 4) {
             const Win* q = find(w, planId);
-            if (q && needsLadder(q->r) && std::fabs((planSide < 0 ? q->r.l - (.13 + LEAN) * H : q->r.r + (.13 + LEAN) * H) - x) < .3 * H) { raiseLadder(w, q->r); return; }
+            if (q && needsLadder(q->r) && sideSeen(w, planId, planSide, y) && std::fabs((planSide < 0 ? q->r.l - (.13 + LEAN) * H : q->r.r + (.13 + LEAN) * H) - x) < .3 * H) { raiseLadder(w, q->r); return; }
         } else if (pl == 2) {
             if (planId == 0) { jumpTo(jx, jy, 0); return; }
             for (auto& s : segs(w)) if (s.id == planId && jx >= s.l && jx <= s.r && std::fabs(s.y - jy) < 4) { jumpTo(jx, s.y, planId); return; }
@@ -487,6 +521,7 @@ struct Sim {
     }
 
     void air(double dt, const World& w) {
+        if (grabbing) vx += (std::clamp((mx - x) / timeTo(vy), -14 * H, 14 * H) - vx) * std::min(1.0, dt * 12);      // steers after the mouse
         double py = y; vy = std::min(vy + grav() * dt, 32 * H); x += vx * dt; y += vy * dt;
         const Mon* m = monAt(w, x, py); double lo = m->full.l, hi = m->full.r;
         if (x < lo + .15 * H || x > hi - .15 * H) {       // keep him on the screen
@@ -497,20 +532,22 @@ struct Sim {
             }
             if (!other) { x = std::clamp(x, lo + .15 * H, hi - .15 * H); vx *= -.3; }
         }
-        if (grabbing && std::hypot(mx - x, my - (y - REACH * H)) < .35 * H) { grab(); return; }
+        if (grabbing && std::hypot(mx - x, my - std::clamp(my, std::min(py, y) - REACH * H, std::max(py, y) - REACH * H)) < .35 * H) { grab(); return; }
         if (vy <= 0) return;
         if (st == JUMP && tooFar && y > targetY) {            // did not make it: catches the edge if he is close enough
             const Win* q = find(w, target); double sd = vx > 0 ? -1 : 1, px = q ? (sd < 0 ? q->r.l - .13 * H : q->r.r + .13 * H) : 0;
-            if (q && std::fabs(q->r.t - targetY) < 4 && std::fabs(px - x) < .3 * H && y < q->r.t + 1.2 * H && y < q->r.b) { x = px; vx = vy = 0; side = (int)sd; attach(w, SIDE, target); target = 0; ignore = 0; reason = "caught-edge"; go(CLIMB); return; }
+            if (q && std::fabs(q->r.t - targetY) < 4 && std::fabs(px - x) < .3 * H && y < q->r.t + 1.2 * H && y < q->r.b && sideSeen(w, target, (int)sd, y)) { x = px; vx = vy = 0; side = (int)sd; attach(w, SIDE, target); target = 0; ignore = 0; reason = "caught-edge"; go(CLIMB); return; }
             if (!q || y > targetY + 1.2 * H) { reason = "too-far"; falls++; missed = target; missedT = rnd(90, 180); target = 0; go(FALL); }
         }
         for (auto& s : segs(w)) {
             if (s.id == ignore || py > s.y + 1 || y < s.y || x < s.l || x > s.r) continue;
+            if (grabbing && my > s.y - .1 * H) continue;           // dives past the edge, the mouse is further down
+            if (grabbing && touches()) { grab(); return; }
             if (st == JUMP && target && s.id != target && y < targetY + .1 * H) continue;
             land(w, TOP, s.id, s.y); return;
         }
         double f = floorY(w, x, std::min(py, y));
-        if (y >= f) land(w, FLOOR, 0, f);
+        if (y >= f) { if (grabbing && touches()) { y = f; grab(); return; } land(w, FLOOR, 0, f); }
     }
 
     // ---- things he plays with (in H, up is positive, x forward unless noted) ----

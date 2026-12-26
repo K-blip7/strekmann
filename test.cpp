@@ -17,6 +17,11 @@ int main() {
     { World w = base(); Sim s = on(w, 1, 500); for (int i = 0; i < 40; i++) s.step(D, w, 480 + i, 470, 0); CHECK(s.gr == TOP, "rolig mus dytter ikke"); }
     { World w = base(); w.wins.insert(w.wins.begin(), {3,{400,400,700,800}}); Sim s; auto sg = s.segs(w); bool ok = true; for (auto& k : sg) if (k.id == 1 && k.l < 690 && k.r > 410) ok = false; CHECK(ok, "skjult kant brukes ikke"); }
     { int got = 0; for (int r = 0; r < 40; r++) { World w = base(); Sim s = on(w, 1, 500); s.rng.seed(r); s.coolMouse = 0; for (int i = 0; i < 300; i++) { s.step(D, w, 640, 330, 0); if (s.st == HANG) { got++; break; } } } CHECK(got > 35, "fanger musa i %d av 40 forsoek", got); }
+    { bool all = true, past = false; for (int a = SIT; a <= STATES; a++) { St q = a == STATES ? SLEEP : (St)a; if (a != SIT && a != STATES && !Sim::playing(q)) continue;
+        for (double v : {1000., 3000., 8000., 20000.}) for (double dt : {.015, .03, .06}) for (int low = 0; low < 2; low++) { World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1); Sim s = on(w, 1, 900); s.catchMouse = false; if (a == SIT) s.go(SIT, 99); else if (a == STATES) s.go(SLEEP, 99); else s.play(q);
+          for (int i = 0; i < 180; i++) s.step(D, w, 200, 900, 5); double mx = s.x - 500, my = s.y - s.lift * s.H - (low ? -40 : (q == SLEEP ? .2 : .5) * s.H), end = s.x + 500; bool hit = false; for (int i = 0; i < 3; i++) s.step(dt, w, mx, my, 0);
+          while (mx < end && !hit) { mx += v * dt; if (!low) my = s.y - (s.lift + (q == SLEEP ? .2 : .5)) * s.H; s.step(dt, w, mx, my, 0); hit = s.st == FALL; } if (low) past |= hit; else all &= hit; } }
+      CHECK(all && !past, "musa dytter ham uansett fart og hva han gjoer, men ikke naar den gaar under ham"); }
     { int far = 0, off = 0, waves = 0; for (int r = 0; r < 40; r++) { World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1);
         for (int k = 0; k < 2; k++) { Sim s = on(w, 1, 500); s.rng.seed(r); s.setCatch(k == 0); s.coolMouse = 0; bool c = false, v = false; for (int i = 0; i < 400; i++) { s.step(D, w, k ? 640 : 1200, 330, 0); c |= s.st == CHASE || s.st == HANG; v |= s.st == WAVE; } if (k) off += c, waves += v; else far += c; } }
       CHECK(far > 35 && off == 0 && waves > 30, "jakt paa: loeper langt etter musa (%d av 40). Av: jakter aldri (%d), vinker (%d)", far, off, waves); }
@@ -76,6 +81,21 @@ int main() {
       while (s.st == a) { double x = s.x; s.step(D, w, -999, -999, 0); double m = std::fabs(s.x - x); bool b = !s.bubble.empty(); if (b && !was) lines++; was = b; if (b) still = std::max({still, m, s.lift * 9}); else far += m; }
         if (lines != 2 || still > .1 || far < 5 * s.H) good = false; }
       CHECK(good, "bil, ski og snowboard staar stille mens han snakker, ogsaa med lange tekster, og er i fart ellers"); }
+    { int in = 0, high = 0, floor = 0, now = 0, tot = 0, asked = 0; for (int r = 0; r < 20; r++) { auto got = [&](Sim& s, World& w, double mx, double my, double sec) { for (int i = 0; i < sec * 60; i++) { s.step(D, w, mx, my, 30); if (s.st == HANG) return 1; } return 0; };
+        World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1);
+        { Sim s = on(w, 1, 500); s.rng.seed(r); s.coolMouse = 0; s.go(SIT, 1); in += got(s, w, 1100, 760, 8); }              // resting inside the window he sits on
+        { Sim s = on(w, 1, 500); s.rng.seed(r); s.coolMouse = 0; s.go(SIT, 1); high += got(s, w, 700, 60, 8); }
+        { Sim s; s.rng.seed(r); s.x = 300; s.y = 1040; s.attach(w, FLOOR, 0); s.go(SIT, 1); s.coolMouse = 0; floor += got(s, w, 900, 600, 8); }
+        for (int a = BALL; a < STATES; a++) { Sim s = on(w, 1, 900); s.rng.seed(r); s.catchMouse = false; s.play((St)a); for (int i = 0; i < 200; i++) s.step(D, w, 600, 700, 30); s.setCatch(true); tot++; now += got(s, w, 600, 700, 12); }
+        { Sim s = on(w, 1, 500); s.rng.seed(r); s.catchMouse = false; s.ask(CHASE); asked += got(s, w, 1100, 760, 8); if (got(s, w, 1100, 760, 60)) { for (int i = 0; i < 600; i++) s.step(D, w, 1100, 760, 30); if (got(s, w, 1100, 760, 60)) asked = -99; } } }
+      CHECK(in == 20 && high == 20 && floor == 20, "naar musa som ligger stille: inne i vinduet %d, hoeyt oppe %d, fra gulvet %d av 20", in, high, floor);
+      CHECK(now == tot, "slippes alt for musa naar jakten slaas paa: %d av %d", now, tot); CHECK(asked == 20, "\"Jag musa\" virker ogsaa naar jakten er av, og bare den ene gangen (%d)", asked); }
+    { int hid = 0, climbs = 0; for (int r = 0; r < 60; r++) { World w; w.mons = {{{0,0,1920,1080},{0,0,1920,1040}}}; std::mt19937 q(r); auto u = [&](int a, int b) { return double(a + q() % (b - a)); };       // three windows, partly on top of each other
+        for (int i = 1; i <= 3; i++) { double l = u(20, 1100), t = u(100, 600); w.wins.push_back({i, {l, t, l + u(400, 800), t + u(250, 700)}}); }
+        Sim s; s.rng.seed(r); s.H = 72; s.catchMouse = false; s.x = u(100, 1800); s.y = 1040; s.attach(w, FLOOR, 0); s.go(STAND, 1); St o = STAND;
+        for (int i = 0; i < 60 * 300; i++) { if (i % 2400 == 2399) std::rotate(w.wins.begin(), w.wins.begin() + 1 + q() % 2, w.wins.end()); s.step(D, w, -999, -999, 0); if (s.st == CLIMB) { if (o != CLIMB) climbs++;
+          size_t k = 0; while (w.wins[k].id != s.win) k++; double e = s.side < 0 ? w.wins[k].r.l + 4 : w.wins[k].r.r - 4; for (size_t j = 0; j < k; j++) { auto& c = w.wins[j].r; for (double h = w.wins[k].r.t + 5; h < std::min(s.y, w.wins[k].r.b) - 5; h += 10) if (c.l < e && c.r > e && c.t < h && c.b > h) hid++; } } o = s.st; } }
+      CHECK(climbs > 50 && !hid, "klatrer bare paa vindussider som synes (%d klatreturer, %d skjulte steder)", climbs, hid); }
     // long random run, two screens of different height, windows moving about
     std::map<std::string,int> seen; std::map<std::string,int> why; bool sane = true;
     for (int seed = 0; seed < 20; seed++) {
