@@ -1,6 +1,6 @@
 # Strekmann
 
-En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskantene og oppgavelinja, klatrer opp på vinduer, hopper mellom dem, prøver å fange musa og faller av hvis du flytter vinduet hans for fort.
+En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskantene og oppgavelinja, klatrer opp på vinduer (med stige hvis de er for høyt oppe), hopper mellom dem, prøver å fange musa og faller av hvis du flytter vinduet hans for fort.
 
 ![Noe av det Strekmann finner på når han kjeder seg](bilder/aktiviteter.png)
 
@@ -23,7 +23,8 @@ Omtrent hvert halve minutt finner han på noe selv, og du kan velge om han skal 
 - hopper tau
 - synger (uten lyd)
 - danser disco, twist, cancan, robot, halling og macarena
-- steker pannekaker
+- steker pannekaker, baker brød og lager festkake
+- jobber på datamaskinen eller leser en bok
 - kaster papirfly
 - tar en lur
 

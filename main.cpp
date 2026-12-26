@@ -27,7 +27,7 @@ static const IntItem keys[] = {{L"Ctrl+Alt+Q",'Q'},{L"Ctrl+Alt+X",'X'},{L"Ctrl+A
 
 static const IntItem akeys[] = {{L"Ctrl+Alt+S",'S'},{L"Ctrl+Alt+D",'D'},{L"Ctrl+Alt+F11",VK_F11},{L"Ingen",0}};   // makes him do something
 struct ActItem { const wchar_t* n; St s; int v; };
-static const ActItem acts[] = {{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Lag mat",COOK,-1},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
+static const ActItem acts[] = {{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Stek pannekaker",COOK,-1},{L"Bak brød",BREAD,-1},{L"Lag en festkake",CAKE,-1},{L"Jobb på datamaskinen",WORK,-1},{L"Les en bok",READ,-1},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
     {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5}};
 static const int ACTS = sizeof acts / sizeof *acts;
 
@@ -197,7 +197,7 @@ static void drawProps(Graphics& g, const Figure& f, bool front, int ax, int ay, 
     }
 }
 static void draw() {
-    double H = sim.H; int nw = int(H * 2 * sim.canvasHalf()), nh = int(H * (UP + DOWN)), ax = nw / 2, ay = int(H * UP);
+    double H = sim.H; int nw = int(H * 2 * sim.canvasHalf()), nh = (int)std::lround(sim.canvasHeight()), ax = nw / 2, ay = (int)std::lround(sim.canvasUp());
     HDC scr = GetDC(0);
     if (nw != cw || nh != ch) {
         if (!mem) mem = CreateCompatibleDC(scr);
@@ -240,7 +240,7 @@ static void tick() {
     LARGE_INTEGER n; QueryPerformanceCounter(&n); double dt = double(n.QuadPart - prevT.QuadPart) / freq.QuadPart; prevT = n;
     if (dt > .5) dt = .016;                        // back from sleep mode
     enumAge += dt; topAge += dt;
-    bool busy = sim.gr == AIR || sim.st == WALK || sim.st == CLIMB || sim.st == CHASE || sim.st == RUN;
+    bool busy = sim.gr == AIR || sim.st == WALK || sim.st == CLIMB || sim.st == LADDER || sim.st == CHASE || sim.st == RUN;
     if (enumAge > (busy ? .03 : .1)) { scan(); enumAge = 0; }
     else if (sim.win) {                            // the window he is on is followed every frame
         HWND h = (HWND)sim.win; for (size_t i = 0; i < world.wins.size(); i++) if (world.wins[i].id == sim.win) {

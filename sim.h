@@ -13,11 +13,11 @@ struct Mon { Rc full, work; };
 struct Seg { intptr_t id; double l, r, y; };  // walkable part of a window's top edge
 struct World { std::vector<Win> wins; std::vector<Mon> mons; };
 
-enum St { SIT, STAND, WALK, CLIMB, JUMP, FALL, SPLAT, CROUCH, SLEEP, WAVE, CHASE, HANG, STUMBLE,
-          BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE };   // things he does when he is bored
-static const char* stName[] = {"SIT","STAND","WALK","CLIMB","JUMP","FALL","SPLAT","CROUCH","SLEEP","WAVE","CHASE","HANG","STUMBLE",
-    "BALL","RUN","HOP","ROPE","SING","DANCE","COOK","PLANE"};
-enum Gr { AIR, FLOOR, TOP, SIDE, MOUSE };
+enum St { SIT, STAND, WALK, CLIMB, JUMP, FALL, SPLAT, CROUCH, SLEEP, WAVE, CHASE, HANG, STUMBLE, LADDER,
+          BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ, STATES };   // things he does when he is bored
+static const char* stName[] = {"SIT","STAND","WALK","CLIMB","JUMP","FALL","SPLAT","CROUCH","SLEEP","WAVE","CHASE","HANG","STUMBLE","LADDER",
+    "BALL","RUN","HOP","ROPE","SING","DANCE","COOK","PLANE","BREAD","CAKE","WORK","READ"};
+enum Gr { AIR, FLOOR, TOP, SIDE, MOUSE, RUNGS };
 
 struct Pose {
     // rot, hip height, plant(feet on ground), hang weight, lean, thighs, knees, upper arms, elbows
@@ -26,7 +26,7 @@ struct Pose {
 struct Line { double x0, y0, x1, y1; };
 struct Pt { double x, y; };
 struct Prop {                               // ball, rope, stove ... same coordinates as the figure
-    enum Kind { LINE, AREA, OVAL } kind; std::vector<Pt> p;   // OVAL: centre, radii
+    enum Kind { LINE, AREA, OVAL } kind = LINE; std::vector<Pt> p;   // OVAL: centre, radii
     uint32_t rgb = 0; double w = 0, a = 1;  // colour (FIG = same as him), line width in pixels, opacity
     bool front = false, halo = true;
 };
@@ -58,6 +58,7 @@ struct Sim {
     }
     St wish = STAND; bool wishAny = false; int wishVar = -1; double wishT = 0;   // asked for from the menu (STAND = nothing)
     St nextAct = STAND; int var = 0, lastDance = -1; std::vector<St> bag;
+    double lad = 0, ladX = 0, ladY = 0, ladTx = 0, ladTy = 0, ladEnd = 0;   // ladder: how far out (0-1), foot, top, height where he lets go
     double lift = 0, spin = 0;               // off the ground (in H) and turned round while playing
     std::string reason = "start";
     int falls = 0;
@@ -152,13 +153,23 @@ struct Sim {
     double grav() const { return 34 * H; }
     void walkTo(double nx) { tx = nx; go(WALK); }
 
+    static constexpr double LEAN = .4;
+    bool needsLadder(const Rc& r) const { return gr == FLOOR && r.b < y - 1.2 * H; }   // cannot reach the window from the ground
+    void raiseLadder(const World& w, const Rc& r) {
+        side = planSide; double px = side < 0 ? r.l - .13 * H : r.r + .13 * H;
+        ladX = x = px + side * LEAN * H; ladY = y; ladTy = std::max(r.t, r.b - .35 * H); ladEnd = ladTy + .75 * H;
+        ladTx = ladX + (px - ladX) * (ladY - ladTy) / (ladY - ladEnd); lad = 0;
+        attach(w, RUNGS, planId); go(LADDER);
+    }
     bool planClimb(const World& w, const std::vector<Seg>& sg, double a, double b) {
         struct C { intptr_t id; int s; double px; }; std::vector<C> c;
         for (auto& k : w.wins) {
             if (gr == TOP && k.id == win) continue;
-            if (k.r.t > y - H || k.r.b < y - 4 * H) continue;
+            bool ladder = needsLadder(k.r);                  // it stands a little out from the window
+            if (k.r.t > y - H || k.r.b < y - (ladder ? 14 : 4) * H) continue;
+            double out = ladder ? LEAN * H : 0;
             for (auto& s : sg) if (s.id == k.id) {
-                double pl = k.r.l - .13 * H, pr = k.r.r + .13 * H;
+                double pl = k.r.l - .13 * H - out, pr = k.r.r + .13 * H + out;
                 if (s.l - k.r.l < .1 * H && pl > a + .1 * H && pl < b - .1 * H) c.push_back({k.id, -1, pl});
                 if (k.r.r - s.r < .1 * H && pr > a + .1 * H && pr < b - .1 * H) c.push_back({k.id, 1, pr});
             }
@@ -167,7 +178,7 @@ struct Sim {
         // prefer near ones
         std::sort(c.begin(), c.end(), [&](const C& p, const C& q) { return std::fabs(p.px - x) < std::fabs(q.px - x); });
         C k = c[std::min<size_t>(c.size() - 1, (size_t)(rnd() * rnd() * c.size()))];
-        walkTo(k.px); plan = 1; planId = k.id; planSide = k.s; return true;
+        walkTo(k.px); plan = needsLadder(find(w, k.id)->r) ? 4 : 1; planId = k.id; planSide = k.s; return true;
     }
     bool planHop(const World& w, const std::vector<Seg>& sg, double a, double b) {
         struct C { intptr_t id; double fx, nx, ny; }; std::vector<C> c;
@@ -192,12 +203,12 @@ struct Sim {
 
     // ---- boredom ----
     static double room(St s) {               // free space needed on each side
-        switch (s) { case RUN: return 1.6; case COOK: return .95; case SLEEP: return .8; case DANCE: return .6; case HOP: return .35; default: return .5; }
+        switch (s) { case RUN: return 1.6; case COOK: return .95; case BREAD: case CAKE: case WORK: return 1.05; case SLEEP: return .8; case DANCE: return .6; case HOP: return .35; default: return .5; }
     }
     static bool playing(St s) { return s >= BALL; }
     // every activity comes once before any is repeated; those without room wait
     bool planPlay(double a, double b, bool nap = true) {
-        if (bag.empty()) { bag = {BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, SLEEP}; std::shuffle(bag.begin(), bag.end(), rng); }
+        if (bag.empty()) { bag = {BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ, SLEEP}; std::shuffle(bag.begin(), bag.end(), rng); }
         for (size_t i = 0; i < bag.size(); i++) {
             if (bag[i] == SLEEP && !nap) continue;
             double m = room(bag[i]) * H; if (b - a < 2 * m + 4) continue;
@@ -226,6 +237,10 @@ struct Sim {
         case SING: go(s, rnd(8, 13)); break;
         case DANCE: do var = (int)(rnd() * DANCES) % DANCES; while (var == lastDance); if (v >= 0) var = v; lastDance = var; go(s, var == 5 ? 12.8 : 9.6); break;   // macarena: two whole rounds
         case COOK: go(s, 13); break;
+        case BREAD: go(s, 15); break;
+        case CAKE: go(s, 17); break;
+        case WORK: go(s, 16); break;
+        case READ: go(s, 17); break;
         case PLANE: var = face > 0 ? 1 : -1; go(s, 4.4 * 3); break;
         default: go(SLEEP, rnd(12, 25)); break;   // a nap
         }
@@ -284,13 +299,17 @@ struct Sim {
                     if (x < m->full.l || x > m->full.r) fall("no-room");
                 }
             }
+        } else if (gr == RUNGS) {                             // the ladder slips if the window it leans on moves
+            const Win* q = find(w, win);
+            if (!q) fall("window-gone");
+            else if (std::fabs(side < 0 ? q->r.l - last.l : q->r.r - last.r) > 4 || std::fabs(q->r.b - last.b) > 4) fall("ladder", side * 2 * H, -H);
         } else if (gr == FLOOR) {
             double f = floorY(w, x, y - 1);
             if (y < f - 3) fall("floor-gone"); else y = f;
         }
 
         // pushed by the mouse
-        bool grounded = gr == TOP || gr == SIDE || gr == FLOOR;
+        bool grounded = gr == TOP || gr == SIDE || gr == FLOOR || gr == RUNGS;
         if (grounded && coolKnock <= 0 && ms > 700 * k && std::fabs(mx - x) < .32 * H && my < y + .1 * H && my > y - 1.05 * H) {
             coolKnock = 1; coolMouse = std::max(coolMouse, 6.0);
             double px = std::clamp(mvx * .45, -14 * H, 14 * H);
@@ -342,6 +361,12 @@ struct Sim {
                 walkTo(std::clamp(x - side * rnd(.6, 2.5) * H, a + .3 * H, std::max(a + .3 * H, b - .3 * H)));
             }
             break; }
+        case LADDER: {
+            face = -side; lad = std::min(1.0, t / 1.1);
+            if (t < 1.5) break;
+            y = std::max(ladEnd, y - 1.9 * H * pdt); phase += pdt * 8; x = ladX + (ladTx - ladX) * (ladY - y) / (ladY - ladTy);
+            if (y <= ladEnd) { attach(w, SIDE, win); go(CLIMB); }
+            break; }
         case CHASE: {
             double a, b; if (!span(w, a, b)) { fall("no-room"); break; }
             double goal = std::clamp(mx, a + .2 * H, std::max(a + .2 * H, b - .2 * H)), d = goal - x;
@@ -366,7 +391,7 @@ struct Sim {
             }
             break; }
         case JUMP: case FALL: air(pdt, w); break;
-        case BALL: case RUN: case HOP: case ROPE: case SING: case DANCE: case COOK: case PLANE: {
+        case BALL: case RUN: case HOP: case ROPE: case SING: case DANCE: case COOK: case PLANE: case BREAD: case CAKE: case WORK: case READ: {
             double a, b, m = (st == RUN ? .3 : room(st) * .9) * H; if (!span(w, a, b)) { fall("no-room"); break; }
             if (t > dur || x < a + m || x > b - m) { bored = 0; go(STAND, rnd(1, 2.5)); break; }
             if (st == RUN) {
@@ -379,6 +404,7 @@ struct Sim {
             if (st == PLANE) { double u = planeU(); face = u < 0 ? var : (planeAt(u).x < 0 ? -1 : 1); }
             break; }
         }
+        if (st != LADDER && lad > 0) lad = std::max(0.0, lad - dt / .35);      // folds up behind him
         pose(dt);
     }
     void grab() { gr = MOUSE; win = 0; grabbing = false; swing = swingV = 0; go(HANG, rnd(3, 6)); }
@@ -394,6 +420,9 @@ struct Sim {
                     side = planSide; attach(w, SIDE, planId); go(CLIMB); return;
                 }
             }
+        } else if (pl == 4) {
+            const Win* q = find(w, planId);
+            if (q && needsLadder(q->r) && std::fabs((planSide < 0 ? q->r.l - (.13 + LEAN) * H : q->r.r + (.13 + LEAN) * H) - x) < .3 * H) { raiseLadder(w, q->r); return; }
         } else if (pl == 2) {
             if (planId == 0) { jumpTo(jx, jy, 0); return; }
             for (auto& s : segs(w)) if (s.id == planId && jx >= s.l && jx <= s.r && std::fabs(s.y - jy) < 4) { jumpTo(jx, s.y, planId); return; }
@@ -438,6 +467,9 @@ struct Sim {
     double cookLeft() const { return dur - t; }              // the last seconds he eats
     double flip() const { double c = std::fmod(t, 2.4); return c < 1.5 || cookLeft() < 3.4 ? 0 : (c - 1.5) / .9; }
     double canvasHalf() const { return st == PLANE ? 2.3 : 1.5; }
+    // pixels above his feet and in all; as long as the ladder is out the picture covers all of it
+    double canvasUp() const { return lad > 0 ? y - ladTy + 2 * H : UP * H; }
+    double canvasHeight() const { return lad > 0 ? ladY - ladTy + (2 + DOWN) * H : (UP + DOWN) * H; }
 
     // ---- pose ----
     void pose(double dt) {
@@ -453,6 +485,10 @@ struct Sim {
         case WALK: rate = 30; set({0,.44,1,0,.06, .5*s,.15+.75*std::max(0.0,c), -.5*s,.15+.75*std::max(0.0,-c), -.5*s,.35, .5*s,.35}); break;
         case CHASE: rate = 35; set({0,.44,1,0,.25, .85*s,.3+1.2*std::max(0.0,c), -.85*s,.3+1.2*std::max(0.0,-c), 1.9+.2*s,.3, 1.6-.2*s,.4}); break;
         case CLIMB: rate = 25; set({0,.36,0,0,.12, 1.0+.45*s,1.5, 1.0-.45*s,1.5, 2.5-.4*s,.35, 2.5+.4*s,.35}); break;
+        case LADDER:
+            if (t < 1.5) { double u = std::min(1.0, t / 1.1); set({0,.44,1,0,-.1*u, .2,.1,-.2,.1, 1.3+1.0*u+.2*std::sin(t*14)*(1-u),.35, 1.0+1.0*u-.2*std::sin(t*14)*(1-u),.45}); }
+            else { rate = 25; set({0,.38,0,0,.1, .85+.45*s,1.3, .85-.45*s,1.3, 2.3-.4*s,.4, 2.3+.4*s,.4}); }
+            break;
         case JUMP: if (vy < 0) set({0,.44,0,0,.12, .5,.9,-.2,.7, 2.6,.2,2.2,.3}); else set({0,.44,0,0,.05, .7,.6,.1,.4, 1.9,.2,-1.7,.2}); break;
         case FALL: rate = 22; set({.45*std::sin(t*7),.44,0,0,0, .7+.5*std::sin(t*17),.7,-.5+.5*std::sin(t*15),.6, 2.3+.7*std::sin(t*21),.4,-2.3+.7*std::sin(t*19),-.4}); break;
         case SPLAT: rate = 25; set({1.5,.07,0,0,0, .1,.15,-.1,.1, 2.7,.3,2.2,.5}); break;
@@ -512,6 +548,25 @@ struct Sim {
             else if (z < 3.7) set({0,.44,1,0,-.1, .12,.05,-.12,.05, .3,1.9,-.2,.1});   // looks after it
             else set({0,.44,1,0,.05, .2,.15,-.2,.1, 2.1,.3,1.7,.3});
             break; }
+        case BREAD:
+            if (t < 5) { double k = std::sin(t * 7); set({0,.44,1,0,.32+.08*k, .3,.25,-.2,.15, .75+.12*k,.35, .9+.12*k,.3}); }          // kneads
+            else if (t < 10) set({0,.44,1,0,.05+.03*std::sin(t*2), .12,.05,-.12+.1*std::fabs(std::sin(t*6)),.1+.35*std::fabs(std::sin(t*6)), -.5,1.9, -.45,1.8});   // waits, taps his foot
+            else if (t < 11) set({0,.44,1,0,.25, .3,.3,-.2,.2, .95,.35, 1.0,.3});
+            else set({0,.44,1,0,-.04, .15,.08,-.15,.08, 1.05+.1*std::sin(t*9),1.75, -.4,.7});                                             // tastes it
+            break;
+        case CAKE:
+            if (t < 11.5) { rate = 18; double k = std::sin(t * 5); set({0,.44,1,0,.14, .22,.12,-.18,.1, .75+.055*t+.08*k,.25, .6,.9}); }
+            else { up = .1 * std::fabs(std::sin(t * 6)); set({0,.44,1,0,-.08, .25,.1,-.25,.1, 2.6+.2*std::sin(t*12),.1, -2.6+.2*std::sin(t*12),-.1}); }        // ta-da
+            break;
+        case WORK: { double z = dur - t;
+            if (z < 1.8) set({0,.24,0,0,-.22, 1.5,1.5,1.4,1.4, 2.7,.2,-2.7,-.2});                                                        // done, stretches
+            else if (t > 7 && t < 9.4) set({0,.24,0,0,-.05, 1.5,1.5,1.4,1.4, 1.05,1.75, 1.1,.15});                                       // coffee
+            else { rate = 30; set({0,.24,0,0,.14+.02*std::sin(t*1.5), 1.5,1.5,1.4,1.4, 1.12+.05*std::sin(t*23),.1+.1*std::sin(t*31), 1.2+.05*std::sin(t*27),.1+.1*std::sin(t*19)}); }
+            break; }
+        case READ: { double turning = std::fmod(t, 3.4) > 2.7 ? .35 : 0;
+            if (gr == TOP) set({0,.04,0,0, .02+.03*std::sin(t*.9), 1.42,1.35+.2*std::sin(t*2),1.36,1.3-.2*std::sin(t*2), .85+turning,.75, .8,.8});
+            else set({0,.05,0,0, -.06+.03*std::sin(t*.9), 1.5,.02,2.2,1.75, .85+turning,.75, .8,.8});
+            break; }
         case STUMBLE: rate = 25; set({.75*t/.45,.44,0,0,.1, .7,.5,-.6,.3, 2+std::sin(t*25),.2,-2+std::sin(t*23),.2}); break;
         }
         double f = 1 - std::exp(-rate * dt);
@@ -550,6 +605,12 @@ struct Sim {
     }
 
     void addProps(Figure& o) const {
+        if (lad > 0) {
+            double u = lad * lad * (3 - 2 * lad), dx = ladTx - ladX, dy = ladTy - ladY, n = -dy / (.27 * H); Prop q; q.rgb = 0xC98A3C;
+            auto at = [&](double k, double off) { return Pt{ladX + dx * k + off * H - x, ladY + dy * k - y}; };
+            q.w = .028 * H; for (double k = .6 / n; k < u; k += 1 / n) { q.p = {at(k, -.15), at(k, .15)}; o.props.push_back(q); }
+            q.w = .04 * H; for (double e : {-.15, .15}) { q.p = {at(0, e), at(u, e)}; o.props.push_back(q); }
+        }
         if (!playing(st)) return;
         const uint32_t WHITE = 0xFCFCFA, DARK = 0x4A5058, RED = 0xE0402F, GOLD = 0xE9A93C;
         double F = face, s = pop();
@@ -564,7 +625,66 @@ struct Sim {
                 double a = std::sin(PI * u), nx = fx + .5 * u + .06 * std::sin(u * 10 + i), nu = up + .5 * u; Pt c = G(nx, nu), top{c.x + .045 * H, c.y - .17 * H};
                 add(Prop::LINE, {{c.x + .045 * H, c.y}, top, {top.x + .07 * H, top.y + .05 * H}}, FIG, .025, false, true, a); oval(c, .05, .038, FIG, false, true, a);
             } };
+        auto hat = [&] {
+            Pt h = {o.hx, o.hy - .1 * H};    // chef's hat
+            for (int k = 0; k < 2; k++) for (int i = -1; i < 2; i++) { double q = k ? .065 : .082; oval({h.x + i * .065 * H, h.y - (i ? .13 : .16) * H}, q, q, k ? WHITE : DARK, true, !k); }   // dark edge, so it shows on white windows
+            add(Prop::LINE, {{h.x - .09 * H, h.y}, {h.x - .09 * H, h.y - .1 * H}}, DARK, .034, true, false); add(Prop::LINE, {{h.x + .09 * H, h.y}, {h.x + .09 * H, h.y - .1 * H}}, DARK, .034, true, false);
+            add(Prop::AREA, {{h.x - .09 * H, h.y}, {h.x - .09 * H, h.y - .13 * H}, {h.x + .09 * H, h.y - .13 * H}, {h.x + .09 * H, h.y}}, WHITE, 0, true, false);
+            add(Prop::LINE, {{h.x - .09 * H, h.y}, {h.x + .09 * H, h.y}}, 0xB9BEC6, .02, true, false);
+        };
+        auto box = [&](double x0, double x1, double y0, double y1, uint32_t c, bool halo = true, bool front = false) { add(Prop::AREA, {G(x0, y0), G(x0, y1), G(x1, y1), G(x1, y0)}, c, 0, front, halo); };
+        auto steam = [&](double fx, double up) { for (int i = 0; i < 2; i++) { double u = std::fmod(t * .5 + i * .5, 1); std::vector<Pt> q;
+            for (int k = 0; k < 7; k++) q.push_back(G(fx - .05 + i * .1 + .02 * std::sin(k * 1.1 + t * 4), up + .2 * u + k * .025));
+            add(Prop::LINE, q, 0xAEB6C0, .018, false, true, .8 * std::sin(PI * u)); } };
         switch (st) {
+        case BREAD: {
+            const uint32_t DOUGH = 0xF3DFB4, CRUST = 0xC47A2C, DARKCRUST = 0x8F5218; bool baking = t >= 5 && t < 10.5; double k = std::sin(t * 7);
+            hat(); box(.36, .36 + .6 * s, 0, .34 * s, DARK); if (s < 1) break;
+            box(.45, .87, .05, .24, baking ? 0xFFB347 : 0x2E3238, false); box(.34, .98, .325, .36, 0xB98A55, false);
+            for (double x : {.5, .58, .82}) oval(G(x, .285), .014, .014, WHITE, false, false);
+            auto loaf = [&](double cx, double y0, double w, double hgt, uint32_t c, bool halo) {
+                std::vector<Pt> q; for (int i = 0; i <= 12; i++) { double a = PI * i / 12; q.push_back(G(cx - w * std::cos(a), y0 + hgt * std::pow(std::sin(a), .6))); } add(Prop::AREA, q, c, 0, false, halo); };
+            if (t < 5) { loaf(.62 + .02 * k, .36, .15 + .025 * k, .11 - .025 * k, DOUGH, true);
+                for (int i = 0; i < 4; i++) { double u = std::fmod(t * .9 + i * .25, 1); oval(G(.5 + .08 * i + .05 * u, .42 + .2 * u), .012, .012, 0xD9D4C8, false, true, .8 * (1 - u)); } }
+            else if (baking) { double u = std::min(1.0, (t - 5) / 4); loaf(.66, .07, .13 + .03 * u, .06 + .08 * u, u < .6 ? DOUGH : CRUST, false); }
+            else { double left = std::clamp((dur - .5 - t) / 3, 0.0, 1.0); loaf(.66, .36, .19, .17, CRUST, true);
+                for (int i = -1; i < 2; i++) add(Prop::LINE, {G(.63 + i * .09, .42), G(.68 + i * .09, .49)}, DARKCRUST, .018, false, false);
+                steam(.66, .56); if (t > 11.3 && left > .1) { oval(hand, .07 * left, .055 * left, CRUST, true); oval(hand, .055 * left, .04 * left, DOUGH, true, false); } }
+            break; }
+        case CAKE: {
+            const uint32_t PINK = 0xF48FB1, MINT = 0x8ED6C1, CREAM = 0xFFF3D6; const uint32_t tier[3] = {PINK, CREAM, MINT}; const double hw[3] = {.27, .19, .115};
+            hat(); box(.38, .38 + .62 * s, .2, .24, 0x9C6B3F); box(.44, .48, 0, .2, 0x9C6B3F); box(.9, .94, 0, .2, 0x9C6B3F); if (s < 1) break;
+            double cx = .66, y0 = .24; oval(G(cx, .25), .3, .02, 0xDDE2E8);
+            for (int i = 0; i < 3; i++) { double u = std::clamp((t - .8 - 2 * i) / .5, 0.0, 1.0); if (u <= 0) break;
+                double w = hw[i], drop = .25 * (1 - u) * (1 - u), y1 = y0 + .13 * (i + 1) + drop, b = y1 - .13; box(cx - w, cx + w, b, y1, tier[i]);
+                double c = std::clamp((t - 2 - 2 * i) / .8, 0.0, 1.0);                 // icing runs along the edge
+                if (c > 0) { add(Prop::LINE, {G(cx - w, y1), G(cx - w + 2 * w * c, y1)}, i == 1 ? RED : 0xFFFFFF, .035, false, false);
+                    int n = 5 - i; for (int k = 0; k < n; k++) if ((k + .5) / n < c) { double x = cx - w + 2 * w * (k + .5) / n; add(Prop::LINE, {G(x, y1), G(x, y1 - .035 - .02 * (k % 2))}, i == 1 ? RED : 0xFFFFFF, .028, false, false); } } }
+            if (t > 7) for (int i = 0; i < 4; i++) if (t > 7 + i * .4) oval(G(cx + (i < 2 ? -1 : 1) * (i % 2 ? .155 : .235), i % 2 ? .53 : .40), .024, .024, 0xC2183B, false, false);
+            if (t > 9) for (int i = -1; i < 2; i++) { double x = cx + i * .065, f = .024 + .006 * std::sin(t * 17 + i * 2); add(Prop::LINE, {G(x, .64), G(x, .72)}, i ? 0x5B8DEF : GOLD, .022);
+                if (t > 10) { oval(G(x + .004 * std::sin(t * 13 + i), .75), .016, f, 0xFF9A1F); oval(G(x, .745), .008, .012, 0xFFF3A0, false, false); } }
+            if (t < 11.5) { double hx = hand.x, hy = hand.y, q = .05 * H; Pt e{hx + F * .13 * H, hy + .11 * H};
+                add(Prop::AREA, {{hx - F * q * .5, hy + q}, {hx - F * q, hy - q * .6}, {hx + F * q, hy - q}, e}, 0x7FA9D6, 0, true); oval(e, .016, .016, WHITE, true); }      // piping bag
+            else for (int i = 0; i < 7; i++) { double u = std::fmod((t - 11.5) * .7 + i / 7., 1), a = i * 2.4, r = .28 + .3 * u, q = .035 * std::sin(PI * u); Pt c = G(cx + r * .9 * std::cos(a), .62 + r * std::fabs(std::sin(a)));
+                add(Prop::LINE, {{c.x - q * H, c.y}, {c.x + q * H, c.y}}, GOLD, .016); add(Prop::LINE, {{c.x, c.y - q * H}, {c.x, c.y + q * H}}, GOLD, .016, false, false); }
+            break; }
+        case WORK: {
+            const uint32_t WOOD = 0x9C6B3F; add(Prop::LINE, {G(-.12, .185), G(.1, .185)}, WOOD, .05); add(Prop::LINE, {G(-.08, .17), G(-.11, .02)}, WOOD, .03); add(Prop::LINE, {G(.06, .17), G(.09, .02)}, WOOD, .03);
+            box(.28, .28 + .68 * s, .315, .35, WOOD); box(.86, .9, 0, .315, WOOD); if (s < 1) break;
+            add(Prop::LINE, {G(.36, .365), G(.62, .365)}, DARK, .025);                 // laptop
+            add(Prop::AREA, {G(.6, .36), G(.68, .66), G(.95, .66), G(.87, .36)}, DARK); add(Prop::AREA, {G(.632, .39), G(.698, .635), G(.916, .635), G(.85, .39)}, dur - t < 2 ? 0x7ED08A : 0xBFE3FF, 0, false, false);
+            if (dur - t < 2) add(Prop::LINE, {G(.715, .51), G(.76, .46), G(.84, .58)}, WHITE, .03, false, false);        // done
+            else for (int i = 0; i < 5; i++) { double l = .05 + .1 * std::fabs(std::sin((i + std::floor(t * 1.6)) * 2.3)), u = .6 - i * .043, x = .652 + (u - .36) * .267; add(Prop::LINE, {G(x, u), G(x + l, u)}, i % 3 ? 0x2F6DB5 : 0xD05A3C, .014, false, false); }
+            if (t > 7 && t < 9.4) { Pt m = hand; add(Prop::AREA, {{m.x - .04 * H, m.y - .05 * H}, {m.x - .035 * H, m.y + .05 * H}, {m.x + .035 * H, m.y + .05 * H}, {m.x + .04 * H, m.y - .05 * H}}, RED, 0, true); }
+            break; }
+        case READ: {
+            const uint32_t PAGE = 0xFFFDF4, INK = 0x9AA0A8; double cx = .33, cu = gr == TOP ? .35 : .37;
+            auto page = [&](double q, uint32_t c, double grow, bool halo) { add(Prop::AREA, {G(cx, cu + .07 + grow), G(cx + q, cu + .11 + grow), G(cx + q, cu - .08 - grow), G(cx, cu - .12 - grow)}, c, 0, true, halo); };
+            page(-.18 * s, 0xB23A48, .015, true); page(.18 * s, 0xB23A48, .015, true); page(-.16 * s, PAGE, 0, false); page(.16 * s, PAGE, 0, false); if (s < 1) break;
+            for (int sd : {-1, 1}) for (int i = 0; i < 4; i++) add(Prop::LINE, {G(cx + sd * .03, cu + .045 - i * .04), G(cx + sd * (i == 3 ? .08 : .13), cu + .045 - i * .04 + (i == 3 ? .012 : .025))}, INK, .012, true, false);
+            double z = std::fmod(t, 3.4); if (z > 2.8) page(.16 * std::cos(PI * (z - 2.8) / .6), 0xEDE8D8, 0, false);       // turns the page
+            add(Prop::LINE, {G(cx, cu + .07), G(cx, cu - .12)}, 0xC9C2B0, .012, true, false);
+            break; }
         case BALL: { double z, r = .085 * s; Pt c = G(.3, ballUp(z)); double a = t * 5;
             oval(c, r, r, RED); add(Prop::LINE, {{c.x - r * H * .8 * std::cos(a), c.y - r * H * .8 * std::sin(a)}, {c.x + r * H * .8 * std::cos(a), c.y + r * H * .8 * std::sin(a)}}, WHITE, .02, false, false); break; }
         case ROPE: {
@@ -582,11 +702,7 @@ struct Sim {
             auto Q = [&](double fx, double up) { return G(.6 + (fx - .6) * s, up * s); };
             add(Prop::AREA, {Q(.4, 0), Q(.4, .3), Q(.82, .3), Q(.82, 0)}, DARK); add(Prop::AREA, {Q(.47, .05), Q(.47, .19), Q(.75, .19), Q(.75, .05)}, 0xF2A33A, 0, false, false);
             for (double k : {.49, .61, .73}) oval(Q(k, .245), .016 * s, .016 * s, WHITE, false, false);
-            Pt h = {o.hx, o.hy - .1 * H};    // chef's hat
-            for (int k = 0; k < 2; k++) for (int i = -1; i < 2; i++) { double q = k ? .065 : .082; oval({h.x + i * .065 * H, h.y - (i ? .13 : .16) * H}, q, q, k ? WHITE : DARK, true, !k); }   // dark edge, so it shows on white windows
-            add(Prop::LINE, {{h.x - .09 * H, h.y}, {h.x - .09 * H, h.y - .1 * H}}, DARK, .034, true, false); add(Prop::LINE, {{h.x + .09 * H, h.y}, {h.x + .09 * H, h.y - .1 * H}}, DARK, .034, true, false);
-            add(Prop::AREA, {{h.x - .09 * H, h.y}, {h.x - .09 * H, h.y - .13 * H}, {h.x + .09 * H, h.y - .13 * H}, {h.x + .09 * H, h.y}}, WHITE, 0, true, false);
-            add(Prop::LINE, {{h.x - .09 * H, h.y}, {h.x + .09 * H, h.y}}, 0xB9BEC6, .02, true, false);
+            hat();
             bool eat = cookLeft() < 3.4; double f = flip(), rise = f > 0 && !eat ? .1 * std::exp(-10 * f) : 0;
             add(Prop::LINE, {Q(.5, .36 + rise), Q(.52, .325 + rise), Q(.76, .325 + rise), Q(.78, .36 + rise)}, 0x2E3238, .035);
             if (!eat) {
