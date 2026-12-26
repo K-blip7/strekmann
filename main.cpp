@@ -1,0 +1,226 @@
+#define NOMINMAX
+#define _WIN32_WINNT 0x0A00
+#include <windows.h>
+#include <windowsx.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <commdlg.h>
+#include <dwmapi.h>
+#include <objidl.h>
+#include <gdiplus.h>
+#include <string>
+#include "sim.h"
+using namespace Gdiplus;
+
+enum { M_TRAY = WM_APP + 1, HK = 1,
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_ABOUT, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500 };
+struct ColorItem { const wchar_t* n; COLORREF c; };
+static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
+    {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
+struct IntItem { const wchar_t* n; int v; };
+static const IntItem sizes[] = {{L"Liten",48},{L"Middels",72},{L"Stor",104},{L"Veldig stor",150}};
+static const IntItem limits[] = {{L"Lett",700},{L"Normalt",1200},{L"Holder seg godt fast",2200}};
+static const IntItem keys[] = {{L"Ctrl+Alt+Q",'Q'},{L"Ctrl+Alt+X",'X'},{L"Ctrl+Alt+F12",VK_F12},{L"Ingen",0}};
+
+static HINSTANCE hi; static HWND hwnd, owner; static Sim sim; static World world;
+static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q'; static bool quitting, paused, shown = true, hotkeyOk = true;
+static std::wstring ini; static UINT taskbarMsg; static HICON icon;
+static HDC mem; static HBITMAP dib; static void* bits; static int cw, ch;
+static LARGE_INTEGER freq, prevT; static double enumAge = 9, topAge = 0;
+
+static void save() {
+    auto w = [](const wchar_t* k, int v) { WritePrivateProfileStringW(L"Strekmann", k, std::to_wstring(v).c_str(), ini.c_str()); };
+    w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"FangMusa", sim.catchMouse);
+}
+static void load() {
+    wchar_t p[MAX_PATH]; SHGetFolderPathW(0, CSIDL_APPDATA, 0, 0, p);
+    ini = std::wstring(p) + L"\\Strekmann"; CreateDirectoryW(ini.c_str(), 0); ini += L"\\innstillinger.ini";
+    auto r = [](const wchar_t* k, int d) { return (int)GetPrivateProfileIntW(L"Strekmann", k, d, ini.c_str()); };
+    color = r(L"Farge", color) & 0xFFFFFF; size_ = std::clamp(r(L"Storrelse", 72), 30, 300);
+    limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); sim.catchMouse = r(L"FangMusa", 1) != 0;
+}
+static const wchar_t* RUN = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+static bool autoOn() { return RegGetValueW(HKEY_CURRENT_USER, RUN, L"Strekmann", RRF_RT_REG_SZ, 0, 0, 0) == ERROR_SUCCESS; }
+static void setAuto(bool on) {
+    if (!on) { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, L"Strekmann"); return; }
+    wchar_t p[MAX_PATH]; GetModuleFileNameW(0, p, MAX_PATH); std::wstring q = L"\"" + std::wstring(p) + L"\"";
+    RegSetKeyValueW(HKEY_CURRENT_USER, RUN, L"Strekmann", REG_SZ, q.c_str(), DWORD((q.size() + 1) * 2));
+}
+static void setKey() {
+    UnregisterHotKey(hwnd, HK);
+    hotkeyOk = !key_ || RegisterHotKey(hwnd, HK, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, key_);
+}
+
+static bool bounds(HWND h, Rc& o) {
+    RECT r; if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r)) && !GetWindowRect(h, &r)) return false;
+    o = {(double)r.left, (double)r.top, (double)r.right, (double)r.bottom}; return true;
+}
+static BOOL CALLBACK onWin(HWND h, LPARAM lp) {
+    if (h == hwnd || !IsWindowVisible(h) || IsIconic(h)) return TRUE;
+    LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+    if (ex & (WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)) return TRUE;
+    DWORD cl = 0; if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cl, sizeof cl)) && cl) return TRUE;
+    wchar_t c[64] = L""; GetClassNameW(h, c, 64);
+    for (auto n : {L"Progman", L"WorkerW", L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"Windows.UI.Core.CoreWindow", L"#32768"}) if (!lstrcmpW(c, n)) return TRUE;
+    Rc r; if (!bounds(h, r) || r.r - r.l < 120 || r.b - r.t < 50) return TRUE;
+    ((World*)lp)->wins.push_back({(intptr_t)h, r}); return TRUE;
+}
+static BOOL CALLBACK onMon(HMONITOR m, HDC, LPRECT, LPARAM lp) {
+    MONITORINFO i{sizeof i}; GetMonitorInfoW(m, &i); auto f = [](RECT r) { return Rc{(double)r.left, (double)r.top, (double)r.right, (double)r.bottom}; };
+    ((World*)lp)->mons.push_back({f(i.rcMonitor), f(i.rcWork)}); return TRUE;
+}
+static void scan() { World w; EnumDisplayMonitors(0, 0, onMon, (LPARAM)&w); EnumWindows(onWin, (LPARAM)&w); world = std::move(w); }
+
+static bool fullscreenHere() {
+    HWND f = GetForegroundWindow(); if (!f || f == hwnd) return false;
+    wchar_t c[64] = L""; GetClassNameW(f, c, 64); if (!lstrcmpW(c, L"Progman") || !lstrcmpW(c, L"WorkerW")) return false;
+    LONG_PTR s = GetWindowLongPtrW(f, GWL_STYLE); if ((s & WS_CAPTION) == WS_CAPTION) return false;
+    RECT r; GetWindowRect(f, &r); MONITORINFO i{sizeof i}; HMONITOR m = MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST); GetMonitorInfoW(m, &i);
+    if (r.left > i.rcMonitor.left || r.top > i.rcMonitor.top || r.right < i.rcMonitor.right || r.bottom < i.rcMonitor.bottom) return false;
+    return MonitorFromPoint({(LONG)sim.x, (LONG)sim.y - 5}, MONITOR_DEFAULTTONEAREST) == m;
+}
+static double dpiScale() {
+    typedef HRESULT (WINAPI *F)(HMONITOR, int, UINT*, UINT*); static F f = (F)(void*)GetProcAddress(LoadLibraryW(L"shcore.dll"), "GetDpiForMonitor");
+    UINT x = 96, y = 96; if (f) f(MonitorFromPoint({(LONG)sim.x, (LONG)sim.y - 5}, MONITOR_DEFAULTTONEAREST), 0, &x, &y); return x / 96.0;
+}
+
+static void draw() {
+    double H = sim.H; int nw = int(H * 3), nh = int(H * 2.9), ax = nw / 2, ay = int(H * 1.75);
+    HDC scr = GetDC(0);
+    if (nw != cw || nh != ch) {
+        if (!mem) mem = CreateCompatibleDC(scr);
+        BITMAPINFO b{}; b.bmiHeader = {sizeof(BITMAPINFOHEADER), nw, -nh, 1, 32, BI_RGB};
+        HBITMAP n = CreateDIBSection(scr, &b, DIB_RGB_COLORS, &bits, 0, 0); SelectObject(mem, n); if (dib) DeleteObject(dib); dib = n; cw = nw; ch = nh;
+    }
+    {
+        Bitmap bm(cw, ch, cw * 4, PixelFormat32bppPARGB, (BYTE*)bits); Graphics g(&bm); g.Clear(Color(0, 0, 0, 0)); g.SetSmoothingMode(SmoothingModeAntiAlias);
+        int R = GetRValue(color), G = GetGValue(color), B = GetBValue(color); bool light = .3 * R + .59 * G + .11 * B > 150;
+        Color fg(255, R, G, B), halo = light ? Color(255, 30, 30, 34) : Color(255, 255, 255, 255);
+        Figure f = sim.figure(); float w = float(std::max(2.0, H * .062)), e = float(std::max(1.2, H * .022));
+        auto X = [&](double v) { return float(v + ax); }; auto Y = [&](double v) { return float(v + ay); };
+        for (int pass = 0; pass < 2; pass++) {
+            Pen p(pass ? fg : halo, pass ? w : w + 2 * e); p.SetStartCap(LineCapRound); p.SetEndCap(LineCapRound);
+            for (auto& l : f.lines) g.DrawLine(&p, X(l.x0), Y(l.y0), X(l.x1), Y(l.y1));
+            float r = float(f.hr); 
+            if (!pass) { SolidBrush b(halo); float q = r + w / 2 + e; g.FillEllipse(&b, X(f.hx) - q, Y(f.hy) - q, 2 * q, 2 * q); }
+            else { float q = r; g.DrawEllipse(&p, X(f.hx) - q, Y(f.hy) - q, 2 * q, 2 * q); }
+        }
+        if (sim.st == SLEEP && sim.t > 1.5) for (int i = 0; i < 3; i++) {          // Zzz
+            double u = std::fmod(sim.t * .35 + i / 3., 1), s = H * (.07 + .09 * u); BYTE a = BYTE(255 * std::sin(PI * u));
+            float x = X(f.hx + H * (.05 + .3 * u + .04 * std::sin(u * 9))), y = Y(f.hy - H * (.25 + .75 * u));
+            PointF z[4] = {{x, y}, {float(x + s), y}, {x, float(y + s)}, {float(x + s), float(y + s)}};
+            Pen h(Color(a, halo.GetR(), halo.GetG(), halo.GetB()), w * .55f + 2 * e), p(Color(a, R, G, B), w * .55f);
+            for (Pen* q : {&h, &p}) { q->SetLineJoin(LineJoinRound); q->SetStartCap(LineCapRound); q->SetEndCap(LineCapRound); g.DrawLines(q, z, 4); }
+        }
+        if (sim.st == SPLAT) for (int i = 0; i < 3; i++) {                          // dizzy
+            double a = sim.t * 7 + i * 2.094; float q = float(H * .035), x = X(f.hx + H * .22 * std::cos(a)), y = Y(f.hy - H * .2 + H * .06 * std::sin(a));
+            SolidBrush h(halo), p(Color(255, 245, 180, 20)); g.FillEllipse(&h, x - q - e, y - q - e, 2 * (q + e), 2 * (q + e)); g.FillEllipse(&p, x - q, y - q, 2 * q, 2 * q);
+        }
+    }
+    GdiFlush();
+    POINT pos{(LONG)std::lround(sim.x) - ax, (LONG)std::lround(sim.y) - ay}, src{0, 0}; SIZE sz{cw, ch}; BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    UpdateLayeredWindow(hwnd, scr, &pos, &sz, mem, &src, 0, &bf, ULW_ALPHA); ReleaseDC(0, scr);
+}
+
+static void tick() {
+    LARGE_INTEGER n; QueryPerformanceCounter(&n); double dt = double(n.QuadPart - prevT.QuadPart) / freq.QuadPart; prevT = n;
+    if (dt > .5) dt = .016;                        // back from sleep mode
+    enumAge += dt; topAge += dt;
+    bool busy = sim.gr == AIR || sim.st == WALK || sim.st == CLIMB || sim.st == CHASE;
+    if (enumAge > (busy ? .03 : .1)) { scan(); enumAge = 0; }
+    else if (sim.win) {                            // the window he is on is followed every frame
+        HWND h = (HWND)sim.win; for (size_t i = 0; i < world.wins.size(); i++) if (world.wins[i].id == sim.win) {
+            if (!IsWindowVisible(h) || IsIconic(h) || !bounds(h, world.wins[i].r)) world.wins.erase(world.wins.begin() + i);
+            break;
+        }
+    }
+    sim.H = size_ * dpiScale(); sim.fallSpeedLimit = limit_ * 72. / size_;
+    POINT c; if (!GetCursorPos(&c)) c = {-99999, -99999};
+    LASTINPUTINFO li{sizeof li}; GetLastInputInfo(&li); double idle = (GetTickCount() - li.dwTime) / 1000.0;
+#ifdef STREK_TEST
+    if (auto e = _wgetenv(L"STREK_IDLE")) idle = _wtof(e);
+#endif
+    sim.step(dt, world, c.x, c.y, idle);
+#ifdef STREK_TEST
+    static St ls = SPLAT; static FILE* lf = _wfopen(L"strek.log", L"w");
+    if (sim.st != ls) { ls = sim.st; fprintf(lf, "%.2f %s gr=%d win=%p x=%.0f y=%.0f %s\n", sim.clock, stName[sim.st], sim.gr, (void*)sim.win, sim.x, sim.y, sim.reason.c_str()); fflush(lf); }
+#endif
+    bool show = !fullscreenHere();
+    if (show != shown) { shown = show; ShowWindow(hwnd, show ? SW_SHOWNOACTIVATE : SW_HIDE); }
+    if (shown) { draw(); if (topAge > 1) { topAge = 0; SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
+    bool calm = (sim.st == SIT || sim.st == STAND) && sim.t > 1 && sim.wv < 5;
+    SetTimer(hwnd, 1, sim.st == SLEEP && sim.wv < 5 ? 60 : calm ? 30 : 15, 0);
+}
+
+static void tray(DWORD op) {
+    NOTIFYICONDATAW d{}; d.cbSize = sizeof d; d.hWnd = owner; d.uID = 1; d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP; d.uCallbackMessage = M_TRAY; d.hIcon = icon;
+    lstrcpyW(d.szTip, paused ? L"Strekmann (pause)" : L"Strekmann"); Shell_NotifyIconW(op, &d);
+}
+static void pause(bool on) {
+    paused = on; tray(NIM_MODIFY);
+    if (on) { KillTimer(hwnd, 1); ShowWindow(hwnd, SW_HIDE); shown = false; }
+    else { QueryPerformanceCounter(&prevT); enumAge = 9; sim.haveMouse = false; SetTimer(hwnd, 1, 15, 0); }
+}
+static void menu() {
+    HMENU m = CreatePopupMenu(), mc = CreatePopupMenu(), ms = CreatePopupMenu(), mf = CreatePopupMenu(), mk = CreatePopupMenu();
+    bool std_ = false; for (int i = 0; i < 9; i++) { bool on = cols[i].c == color; std_ |= on; AppendMenuW(mc, on ? MF_CHECKED : 0, C_COL + i, cols[i].n); }
+    AppendMenuW(mc, MF_SEPARATOR, 0, 0); AppendMenuW(mc, std_ ? 0 : MF_CHECKED, C_CUSTOM, L"Velg egen farge…");
+    for (int i = 0; i < 4; i++) AppendMenuW(ms, sizes[i].v == size_ ? MF_CHECKED : 0, C_SIZE + i, sizes[i].n);
+    for (int i = 0; i < 3; i++) AppendMenuW(mf, limits[i].v == limit_ ? MF_CHECKED : 0, C_FALL + i, limits[i].n);
+    for (int i = 0; i < 4; i++) AppendMenuW(mk, keys[i].v == key_ ? MF_CHECKED : 0, C_KEY + i, keys[i].n);
+    AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, L"Pause (gjem ham)"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)mc, L"Farge"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ms, L"Størrelse"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mf, L"Hvor lett han faller");
+    AppendMenuW(m, sim.catchMouse ? MF_CHECKED : 0, C_CATCH, L"Prøver å fange musa"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
+    AppendMenuW(m, autoOn() ? MF_CHECKED : 0, C_AUTO, L"Start med Windows"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mk, L"Hurtigtast for å avslutte");
+    AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
+    POINT p; GetCursorPos(&p); SetForegroundWindow(owner); TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, owner, 0); PostMessageW(owner, WM_NULL, 0, 0); DestroyMenu(m);
+}
+static void command(int c) {
+    if (c == C_QUIT) { DestroyWindow(hwnd); return; }
+    if (c == C_PAUSE) { pause(!paused); return; }
+    if (c == C_AUTO) { setAuto(!autoOn()); return; }
+    if (c == C_CATCH) sim.catchMouse = !sim.catchMouse;
+    else if (c == C_CUSTOM) {
+        static COLORREF cust[16]; CHOOSECOLORW cc{}; cc.lStructSize = sizeof cc; cc.hwndOwner = owner; cc.rgbResult = color; cc.lpCustColors = cust; cc.Flags = CC_FULLOPEN | CC_RGBINIT;
+        if (ChooseColorW(&cc)) color = cc.rgbResult; if (quitting) return;
+    }
+    else if (c >= C_KEY && c < C_KEY + 4) {
+        key_ = keys[c - C_KEY].v; setKey();
+        if (!hotkeyOk) MessageBoxW(0, L"Den hurtigtasten er allerede i bruk av et annet program. Velg en annen.", L"Strekmann", MB_ICONINFORMATION);
+    }
+    else if (c >= C_FALL && c < C_FALL + 3) limit_ = limits[c - C_FALL].v;
+    else if (c >= C_SIZE && c < C_SIZE + 4) size_ = sizes[c - C_SIZE].v;
+    else if (c >= C_COL && c < C_COL + 9) color = cols[c - C_COL].c;
+    save();
+}
+static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == taskbarMsg && m && h == owner) { tray(NIM_ADD); return 0; }
+    switch (m) {
+    case WM_TIMER: if (!paused) tick(); return 0;
+    case M_TRAY: if (LOWORD(l) == WM_RBUTTONUP || LOWORD(l) == WM_LBUTTONUP) menu(); return 0;
+    case WM_COMMAND: command(LOWORD(w)); return 0;
+    case WM_HOTKEY: DestroyWindow(h); return 0;
+    case WM_NCHITTEST: return HTTRANSPARENT;
+    case WM_DESTROY: if (h == hwnd) { quitting = true; KillTimer(h, 1); EndMenu(); tray(NIM_DELETE); PostQuitMessage(0); } return 0;
+    case WM_ENDSESSION: if (w && h == owner) tray(NIM_DELETE); return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
+    hi = h; CreateMutexW(0, FALSE, L"Local\\StrekmannEnkel");
+    if (GetLastError() == ERROR_ALREADY_EXISTS) { MessageBoxW(0, L"Strekmann kjører allerede. Du finner ikonet ved klokka, kanskje bak den lille pilen (^).", L"Strekmann", MB_ICONINFORMATION); return 0; }
+    GdiplusStartupInput gi; ULONG_PTR gt; GdiplusStartup(&gt, &gi, 0);
+    load(); if (autoOn()) setAuto(true);           // follows along if the file has been moved
+    icon = (HICON)LoadImageW(h, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+    taskbarMsg = RegisterWindowMessageW(L"TaskbarCreated");
+    WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = h; c.lpszClassName = L"StrekmannVindu"; c.hCursor = LoadCursor(0, IDC_ARROW); c.hIcon = icon; RegisterClassW(&c);
+    c.lpszClassName = L"StrekmannMeny"; RegisterClassW(&c);
+    owner = CreateWindowExW(0, L"StrekmannMeny", L"Strekmann", WS_POPUP, 0, 0, 0, 0, 0, 0, h, 0);
+    hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"StrekmannVindu", L"Strekmann", WS_POPUP, 0, 0, 10, 10, 0, 0, h, 0);
+    QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&prevT);
+    scan(); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    sim.H = size_; sim.x = wa.left + (wa.right - wa.left) * sim.rnd(.2, .8); sim.y = wa.top + 10; sim.fall("start");
+    tray(NIM_ADD); setKey(); draw(); ShowWindow(hwnd, SW_SHOWNOACTIVATE); SetTimer(hwnd, 1, 15, 0);
+    MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
+    GdiplusShutdown(gt); return 0;
+}
