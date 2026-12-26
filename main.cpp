@@ -39,12 +39,12 @@ static void load() {
     color = r(L"Farge", color) & 0xFFFFFF; size_ = std::clamp(r(L"Storrelse", 72), 30, 300);
     limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); sim.catchMouse = r(L"FangMusa", 1) != 0;
 }
-static const wchar_t* RUN = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-static bool autoOn() { return RegGetValueW(HKEY_CURRENT_USER, RUN, L"Strekmann", RRF_RT_REG_SZ, 0, 0, 0) == ERROR_SUCCESS; }
+static const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+static bool autoOn() { return RegGetValueW(HKEY_CURRENT_USER, RUNKEY, L"Strekmann", RRF_RT_REG_SZ, 0, 0, 0) == ERROR_SUCCESS; }
 static void setAuto(bool on) {
-    if (!on) { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, L"Strekmann"); return; }
+    if (!on) { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUNKEY, L"Strekmann"); return; }
     wchar_t p[MAX_PATH]; GetModuleFileNameW(0, p, MAX_PATH); std::wstring q = L"\"" + std::wstring(p) + L"\"";
-    RegSetKeyValueW(HKEY_CURRENT_USER, RUN, L"Strekmann", REG_SZ, q.c_str(), DWORD((q.size() + 1) * 2));
+    RegSetKeyValueW(HKEY_CURRENT_USER, RUNKEY, L"Strekmann", REG_SZ, q.c_str(), DWORD((q.size() + 1) * 2));
 }
 static void setKey() {
     UnregisterHotKey(hwnd, HK);
@@ -84,8 +84,22 @@ static double dpiScale() {
     UINT x = 96, y = 96; if (f) f(MonitorFromPoint({(LONG)sim.x, (LONG)sim.y - 5}, MONITOR_DEFAULTTONEAREST), 0, &x, &y); return x / 96.0;
 }
 
+static void drawProps(Graphics& g, const Figure& f, bool front, int ax, int ay, Color fg, Color halo, float e) {
+    for (auto& q : f.props) if (q.front == front) {
+        BYTE al = BYTE(255 * std::clamp(q.a, 0.0, 1.0)); Color c = q.rgb == FIG ? Color(al, fg.GetR(), fg.GetG(), fg.GetB()) : Color((ARGB(al) << 24) | q.rgb), hc(al, halo.GetR(), halo.GetG(), halo.GetB());
+        if (q.kind == Prop::OVAL) {
+            float x = float(q.p[0].x + ax), y = float(q.p[0].y + ay), rx = float(q.p[1].x), ry = float(q.p[1].y);
+            if (q.halo) { SolidBrush b(hc); g.FillEllipse(&b, x - rx - e, y - ry - e, 2 * (rx + e), 2 * (ry + e)); }
+            SolidBrush b(c); g.FillEllipse(&b, x - rx, y - ry, 2 * rx, 2 * ry); continue;
+        }
+        std::vector<PointF> p; for (auto& k : q.p) p.push_back({float(k.x + ax), float(k.y + ay)});
+        auto line = [&](Color col, float w) { Pen n(col, w); n.SetLineJoin(LineJoinRound); n.SetStartCap(LineCapRound); n.SetEndCap(LineCapRound); g.DrawLines(&n, p.data(), (INT)p.size()); };
+        if (q.kind == Prop::LINE) { float w = float(std::max(1.0, q.w)); if (q.halo) line(hc, w + 2 * e); line(c, w); }
+        else { if (q.halo) { Pen n(hc, 2 * e); n.SetLineJoin(LineJoinRound); g.DrawPolygon(&n, p.data(), (INT)p.size()); } SolidBrush b(c); g.FillPolygon(&b, p.data(), (INT)p.size()); }
+    }
+}
 static void draw() {
-    double H = sim.H; int nw = int(H * 3), nh = int(H * 2.9), ax = nw / 2, ay = int(H * 1.75);
+    double H = sim.H; int nw = int(H * 2 * sim.canvasHalf()), nh = int(H * (UP + DOWN)), ax = nw / 2, ay = int(H * UP);
     HDC scr = GetDC(0);
     if (nw != cw || nh != ch) {
         if (!mem) mem = CreateCompatibleDC(scr);
@@ -98,6 +112,7 @@ static void draw() {
         Color fg(255, R, G, B), halo = light ? Color(255, 30, 30, 34) : Color(255, 255, 255, 255);
         Figure f = sim.figure(); float w = float(std::max(2.0, H * .062)), e = float(std::max(1.2, H * .022));
         auto X = [&](double v) { return float(v + ax); }; auto Y = [&](double v) { return float(v + ay); };
+        drawProps(g, f, false, ax, ay, fg, halo, e);
         for (int pass = 0; pass < 2; pass++) {
             Pen p(pass ? fg : halo, pass ? w : w + 2 * e); p.SetStartCap(LineCapRound); p.SetEndCap(LineCapRound);
             for (auto& l : f.lines) g.DrawLine(&p, X(l.x0), Y(l.y0), X(l.x1), Y(l.y1));
@@ -105,6 +120,7 @@ static void draw() {
             if (!pass) { SolidBrush b(halo); float q = r + w / 2 + e; g.FillEllipse(&b, X(f.hx) - q, Y(f.hy) - q, 2 * q, 2 * q); }
             else { float q = r; g.DrawEllipse(&p, X(f.hx) - q, Y(f.hy) - q, 2 * q, 2 * q); }
         }
+        drawProps(g, f, true, ax, ay, fg, halo, e);
         if (sim.st == SLEEP && sim.t > 1.5) for (int i = 0; i < 3; i++) {          // Zzz
             double u = std::fmod(sim.t * .35 + i / 3., 1), s = H * (.07 + .09 * u); BYTE a = BYTE(255 * std::sin(PI * u));
             float x = X(f.hx + H * (.05 + .3 * u + .04 * std::sin(u * 9))), y = Y(f.hy - H * (.25 + .75 * u));
@@ -126,7 +142,7 @@ static void tick() {
     LARGE_INTEGER n; QueryPerformanceCounter(&n); double dt = double(n.QuadPart - prevT.QuadPart) / freq.QuadPart; prevT = n;
     if (dt > .5) dt = .016;                        // back from sleep mode
     enumAge += dt; topAge += dt;
-    bool busy = sim.gr == AIR || sim.st == WALK || sim.st == CLIMB || sim.st == CHASE;
+    bool busy = sim.gr == AIR || sim.st == WALK || sim.st == CLIMB || sim.st == CHASE || sim.st == RUN;
     if (enumAge > (busy ? .03 : .1)) { scan(); enumAge = 0; }
     else if (sim.win) {                            // the window he is on is followed every frame
         HWND h = (HWND)sim.win; for (size_t i = 0; i < world.wins.size(); i++) if (world.wins[i].id == sim.win) {

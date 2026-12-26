@@ -18,6 +18,20 @@ int main() {
     { World w = base(); w.wins.insert(w.wins.begin(), {3,{400,400,700,800}}); Sim s; auto sg = s.segs(w); bool ok = true; for (auto& k : sg) if (k.id == 1 && k.l < 690 && k.r > 410) ok = false; CHECK(ok, "skjult kant brukes ikke"); }
     { int got = 0; for (int r = 0; r < 40; r++) { World w = base(); Sim s = on(w, 1, 500); s.rng.seed(r); s.coolMouse = 0; for (int i = 0; i < 300; i++) { s.step(D, w, 640, 330, 0); if (s.st == HANG) { got++; break; } } } CHECK(got > 10 && got < 38, "fanger musa i %d av 40 forsoek (resten vinker)", got); }
     { World w = base(); Sim s = on(w, 1, 500); s.dur = 1; for (int i = 0; i < 60*60; i++) s.step(D, w, -999, -999, 400); CHECK(s.st == SLEEP, "sovner naar PC-en er stille"); for (int i = 0; i < 20; i++) s.step(D, w, -999, -999, 0); CHECK(s.st != SLEEP, "vaakner igjen"); }
+    // boredom
+    { World w = base(); std::map<int,int> n; for (int r = 0; r < 20; r++) { Sim s; s.rng.seed(r); s.x = 200; s.y = 1032; s.attach(w, FLOOR, 0); s.go(STAND, 1); St o = STAND; for (int i = 0; i < 60*600; i++) { s.step(D, w, -999, -999, 0); if (s.st != o && (Sim::playing(s.st) || s.st == SLEEP)) n[s.st]++; o = s.st; } }
+      bool all = n.size() == 9; int sum = 0; for (auto& k : n) sum += k.second; CHECK(all, "gjoer alle 9 ting naar han kjeder seg, %.1f ganger i kvarteret mens PC-en er i bruk", sum / 20. * 1.5); }
+    { World w = base(); w.wins[0].r = {300,500,380,900}; Sim s = on(w, 1, 340); CHECK(!s.planPlay(300, 345), "for smal kant: finner ikke paa noe"); }
+    { bool ok = true, in = true, up = true; for (int a = BALL; a <= PLANE; a++) for (int v = 0; v < (a == DANCE ? DANCES : 1); v++) {
+        World w = base(); Sim s = on(w, 1, 650); s.play((St)a); if (a == DANCE) s.var = v; s.faceS = s.face;
+        while (s.st == a) { s.step(D, w, -999, -999, 0); double X = s.canvasHalf() * s.H - 4, U = UP * s.H - 4, B = DOWN * s.H - 4; Figure f = s.figure();
+            auto P = [&](double x, double y, double r) { if (std::fabs(x) + r > X || -y + r > U || y + r > B) { if (in) printf("  utenfor: %s %d t=%.2f %.0f,%.0f\n", stName[a], v, s.t, x, y); in = false; } };
+            for (auto& l : f.lines) { P(l.x0, l.y0, 0); P(l.x1, l.y1, 0); } P(f.hx, f.hy, f.hr); for (auto& q : f.props) if (q.kind == Prop::OVAL) P(q.p[0].x, q.p[0].y, q.p[1].x); else for (auto& k : q.p) P(k.x, k.y, 0); }
+        if (s.st != STAND || s.gr != TOP) ok = false;
+        for (int i = 0; i < 40; i++) s.step(D, w, -999, -999, 0);
+        if (std::fabs(s.p.v[0]) > .1 || s.lift > .01) up = false;
+        s = on(w, 1, 650); s.play((St)a); for (int i = 0; i < 100; i++) s.step(D, w, -999, -999, 0); w.wins.clear(); s.step(D, w, -999, -999, 0); if (s.st != FALL) ok = false; }
+      CHECK(ok, "alle aktiviteter tar slutt, og avbrytes naar vinduet lukkes"); CHECK(in, "alt han leker med holder seg inne i bildet"); CHECK(up, "staar rett opp og ned etterpaa"); }
     // long random run, two screens of different height, windows moving about
     std::map<std::string,int> seen; std::map<std::string,int> why; bool sane = true;
     for (int seed = 0; seed < 20; seed++) {
@@ -33,7 +47,7 @@ int main() {
         }
     }
     CHECK(sane, "6,7 timer simulert uten at han forsvinner eller henger fast i lufta");
-    CHECK(seen.size() == 13, "alle %zu tilstander er brukt", seen.size());
+    CHECK(seen.size() == 21, "alle %zu tilstander er brukt", seen.size());
     for (auto& k : seen) printf("  %s %.1f%%", k.first.c_str(), k.second / (60. * 1200 * 20) * 100); puts("");
     for (auto& k : why) printf("  %s", k.first.c_str()); puts("");
     return bad;

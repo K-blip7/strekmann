@@ -13,8 +13,10 @@ struct Mon { Rc full, work; };
 struct Seg { intptr_t id; double l, r, y; };  // walkable part of a window's top edge
 struct World { std::vector<Win> wins; std::vector<Mon> mons; };
 
-enum St { SIT, STAND, WALK, CLIMB, JUMP, FALL, SPLAT, CROUCH, SLEEP, WAVE, CHASE, HANG, STUMBLE };
-static const char* stName[] = {"SIT","STAND","WALK","CLIMB","JUMP","FALL","SPLAT","CROUCH","SLEEP","WAVE","CHASE","HANG","STUMBLE"};
+enum St { SIT, STAND, WALK, CLIMB, JUMP, FALL, SPLAT, CROUCH, SLEEP, WAVE, CHASE, HANG, STUMBLE,
+          BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE };   // things he does when he is bored
+static const char* stName[] = {"SIT","STAND","WALK","CLIMB","JUMP","FALL","SPLAT","CROUCH","SLEEP","WAVE","CHASE","HANG","STUMBLE",
+    "BALL","RUN","HOP","ROPE","SING","DANCE","COOK","PLANE"};
 enum Gr { AIR, FLOOR, TOP, SIDE, MOUSE };
 
 struct Pose {
@@ -22,10 +24,19 @@ struct Pose {
     double v[13] = {0, .44, 1, 0, 0, .1, .05, -.1, .05, .15, .1, -.15, .1};
 };
 struct Line { double x0, y0, x1, y1; };
-struct Figure { std::vector<Line> lines; double hx, hy, hr; };
+struct Pt { double x, y; };
+struct Prop {                               // ball, rope, stove ... same coordinates as the figure
+    enum Kind { LINE, AREA, OVAL } kind; std::vector<Pt> p;   // OVAL: centre, radii
+    uint32_t rgb = 0; double w = 0, a = 1;  // colour (FIG = same as him), line width in pixels, opacity
+    bool front = false, halo = true;
+};
+static const uint32_t FIG = 0xFFFFFFFF;
+struct Figure { std::vector<Line> lines; double hx, hy, hr; std::vector<Prop> props; };
 
 static const double PI = 3.14159265358979;
 static const double REACH = 1.1;            // hands above feet with the arms stretched up
+static const double UP = 1.75, DOWN = 1.15; // how far the picture reaches above and below his feet
+static const int DANCES = 5;                // disco, twist, can-can, robot, halling
 
 struct Sim {
     double H = 72, x = 200, y = 0, vx = 0, vy = 0;
@@ -39,6 +50,9 @@ struct Sim {
     double fallSpeedLimit = 1200;            // px/s of the window (scaled by H/72)
     bool catchMouse = true;
     double idle = 0, sleepAfter = 180, roamAfter = 20;
+    double bored = 0, boredBusy = 45, boredAlone = 12;   // seconds without excitement; limits while the PC is in use / left alone
+    St nextAct = STAND; int var = 0, lastDance = -1; std::vector<St> bag;
+    double lift = 0, spin = 0;               // off the ground (in H) and turned round while playing
     std::string reason = "start";
     int falls = 0;
     Pose p; std::mt19937 rng{std::random_device{}()};
@@ -108,7 +122,7 @@ struct Sim {
     void fall(const char* why, double ivx = 0, double ivy = 0) {
         reason = why; falls++;
         ignore = (gr == TOP || gr == SIDE) ? win : 0; ignoreT = .45;
-        gr = AIR; win = 0; vx = ivx; vy = ivy; target = 0; grabbing = false; plan = 0;
+        gr = AIR; win = 0; vx = ivx; vy = ivy; target = 0; grabbing = false; plan = 0; bored = 0;
         go(FALL);
     }
     void attach(const World& w, Gr g, intptr_t id) {
@@ -170,11 +184,42 @@ struct Sim {
         walkTo(k.fx); plan = 2; planId = k.id; jx = k.nx; jy = k.ny; return true;
     }
 
+    // ---- boredom ----
+    static double room(St s) {               // free space needed on each side
+        switch (s) { case RUN: return 1.6; case COOK: return .95; case SLEEP: return .8; case DANCE: return .6; case HOP: return .35; default: return .5; }
+    }
+    static bool playing(St s) { return s >= BALL; }
+    // every activity comes once before any is repeated; those without room wait
+    bool planPlay(double a, double b) {
+        if (bag.empty()) { bag = {BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, SLEEP}; std::shuffle(bag.begin(), bag.end(), rng); }
+        for (size_t i = 0; i < bag.size(); i++) {
+            double m = room(bag[i]) * H; if (b - a < 2 * m + 4) continue;
+            nextAct = bag[i]; bag.erase(bag.begin() + i);
+            walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3; return true;
+        }
+        bag.clear(); return false;
+    }
+    void play(St s) {
+        bored = 0;
+        switch (s) {
+        case BALL: go(s, 3.1 * 4); break;
+        case RUN: tx = x; go(s, rnd(5, 9)); break;
+        case HOP: go(s, .8 * 9); break;
+        case ROPE: go(s, .62 * 18); break;
+        case SING: go(s, rnd(8, 13)); break;
+        case DANCE: do var = (int)(rnd() * DANCES) % DANCES; while (var == lastDance); lastDance = var; go(s, 9.6); break;
+        case COOK: go(s, 13); break;
+        case PLANE: var = face > 0 ? 1 : -1; go(s, 4.4 * 3); break;
+        default: go(SLEEP, rnd(12, 25)); break;   // a nap
+        }
+    }
+
     void decide(const World& w) {
         plan = 0;
         double a, b; if (!span(w, a, b)) { fall("no-support"); return; }
         if (idle > sleepAfter) { go(SLEEP); return; }
         bool roam = idle > roamAfter; auto sg = segs(w);
+        if (bored > (roam ? boredAlone : boredBusy) && rnd() < .7 && planPlay(a, b)) return;
         double r = rnd();
         double act = roam ? .85 : (gr == FLOOR ? .6 : .22);
         if (r < act) {
@@ -194,7 +239,7 @@ struct Sim {
     void step(double dt, const World& w, double cx, double cy, double idleSec) {
         if (w.mons.empty() || dt <= 0) return;
         double pdt = std::min(dt, .04), k = H / 72;
-        clock += dt; t += dt; idle = idleSec;
+        clock += dt; t += dt; idle = idleSec; bored += dt;
         coolMouse -= dt; coolKnock -= dt; ignoreT -= dt; if (ignoreT <= 0) ignore = 0;
         if (haveMouse) {
             double f = std::min(1.0, dt / .05);
@@ -240,7 +285,7 @@ struct Sim {
             if (std::fabs(dx) < 4 * H && up > -.1 * H && up < 3 * H) {
                 if (std::fabs(dx) > 3) face = dx > 0 ? 1 : -1;
                 if (catchMouse && rnd() < .6) go(CHASE); else go(WAVE, 1.8);
-                coolMouse = rnd(12, 30);
+                coolMouse = rnd(12, 30); bored = 0;
             }
         }
 
@@ -254,7 +299,7 @@ struct Sim {
             }
             break;
         case SLEEP:
-            if (idle < 1.5 && t > 1) go(CROUCH, .4);
+            if (dur > 0 ? t > dur : idle < 1.5 && t > 1) go(CROUCH, .4);
             break;
         case WALK: {
             double sp = 1.9 * H, d = tx - x;
@@ -303,6 +348,18 @@ struct Sim {
             }
             break; }
         case JUMP: case FALL: air(pdt, w); break;
+        case BALL: case RUN: case HOP: case ROPE: case SING: case DANCE: case COOK: case PLANE: {
+            double a, b, m = (st == RUN ? .3 : room(st) * .9) * H; if (!span(w, a, b)) { fall("no-room"); break; }
+            if (t > dur || x < a + m || x > b - m) { bored = 0; go(STAND, rnd(1, 2.5)); break; }
+            if (st == RUN) {
+                if (std::fabs(tx - x) < 2) {                 // turn and run the other way
+                    double lo = a + .5 * H, hi = b - .5 * H; bool right = x < (lo + hi) / 2;
+                    tx = right ? std::min(hi, x + rnd(3, 9) * H) : std::max(lo, x - rnd(3, 9) * H);
+                }
+                double d = tx - x; face = d > 0 ? 1 : -1; x += face * std::min(std::fabs(d), 5 * H * pdt); phase += pdt * 16;
+            }
+            if (st == PLANE) { double u = planeU(); face = u < 0 ? var : (planeAt(u).x < 0 ? -1 : 1); }
+            break; }
         }
         pose(dt);
     }
@@ -310,6 +367,7 @@ struct Sim {
 
     void arrive(const World& w) {
         int pl = plan; plan = 0;
+        if (pl == 3) { play(nextAct); return; }
         if (pl == 1) {
             const Win* q = find(w, planId);
             if (q) {
@@ -347,10 +405,26 @@ struct Sim {
         if (y >= f) land(w, FLOOR, 0, f);
     }
 
+    // ---- things he plays with (in H, up is positive, x forward unless noted) ----
+    double pop() const { return std::clamp(std::min(t, dur - t) / .25, 0.0, 1.0); }   // things appear and vanish softly
+    double ballUp(double& toss) const {      // four bounces, then a throw in the air
+        double c = std::fmod(t, 3.1); toss = 0;
+        if (c < 2.2) { double v = std::fabs(2 * std::fmod(c, .55) / .55 - 1); return .085 + .355 * (1 - (1 - v) * (1 - v)); }
+        double u = (c - 2.2) / .9; toss = 4 * u * (1 - u); return .44 + toss;
+    }
+    double planeU() const { double c = std::fmod(t, 4.4); return c < .9 || c > 4.1 ? -1 : (c - .9) / 3.2; }
+    Pt planeAt(double u) const {             // x to the right
+        double a = 2 * PI * u;
+        return {var * (1.9 * std::sin(a) + .3 * std::cos(a)), .95 + .5 * std::pow(std::max(0.0, std::sin(PI * u)), .6) + .05 * std::sin(3 * a)};
+    }
+    double cookLeft() const { return dur - t; }              // the last seconds he eats
+    double flip() const { double c = std::fmod(t, 2.4); return c < 1.5 || cookLeft() < 3.4 ? 0 : (c - 1.5) / .9; }
+    double canvasHalf() const { return st == PLANE ? 2.3 : 1.5; }
+
     // ---- pose ----
     void pose(double dt) {
         double s = std::sin(phase), c = std::cos(phase), T = clock;
-        Pose q; double rate = 14;
+        Pose q; double rate = 14, up = -1, turn = 0;
         auto set = [&](std::initializer_list<double> l) { int i = 0; for (double v : l) q.v[i++] = v; };
         switch (st) {
         case STAND: set({0,.44,1,0, .02*std::sin(T*2), .12,.05,-.12,.05, .15,.12,-.18,.1}); break;
@@ -368,10 +442,56 @@ struct Sim {
         case SLEEP: rate = 5; set({-1.52,.07,0,0,.02*std::sin(T*1.6), .05,.0,.55,1.1, .3,.9,2.7,.7}); break;
         case WAVE: set({0,.44,1,0,-.04, .12,.05,-.12,.05, 2.0,.75+.5*std::sin(t*12),-.18,.1}); break;
         case HANG: rate = 18; set({swing*face,.44,0,1,0, .15+.25*std::sin(T*5),.3,-.1-.25*std::sin(T*5),.4, PI,.0,PI-.1,.05}); break;
+        case BALL: { rate = 30; double z, h = (ballUp(z) - .085) / .355; if (z > 0) set({0,.44,1,0,-.08, .2,.2+.2*z,-.2,.2, .55+1.5*z,.85-.4*z, .4+1.5*z,.8-.4*z});
+            else set({0,.44,1,0,.12, .3,.35,-.15,.35, .35+.2*h,.5+.35*h, -.45,.4}); break; }
+        case RUN: rate = 35; set({0,.44,1,0,.22, .9*s,.35+1.3*std::max(0.0,c), -.9*s,.35+1.3*std::max(0.0,-c), -1.0*s,1.4, 1.0*s,1.4}); break;
+        case HOP: {                          // every third jump is a somersault
+            rate = 30; int n = (int)(t / .8); double u = t / .8 - n, v = std::clamp((u - .2) / .65, 0.0, 1.0), j = 4 * v * (1 - v); bool som = n % 3 == 2;
+            up = j * (som ? .6 : .36); if (som) turn = 2 * PI * v * v * (3 - 2 * v);
+            if (v <= 0 || v >= 1) set({0,.3,1,0,.3, .9,1.5,.8,1.45, -.7,.2,-.9,.2});
+            else if (som) set({0,.44,1,0,.35, 1.5,1.8,1.4,1.8, 1.2,.5,1.1,.5});
+            else set({0,.44,1,0,0, .35,.6,-.35,.6, 2.6,.1,-2.6,-.1});
+            break; }
+        case ROPE: { rate = 35; double j = std::max(0.0, std::cos(2 * PI * t / .62)); up = .17 * j; set({0,.44,1,0,0, .1+.12*j,.12+.3*j,-.05+.12*j,.12+.3*j, .5,.75,-.5,-.75}); break; }
+        case SING: set({0,.44,1,0,-.1+.1*std::sin(t*2.2), .16,.06,-.16,.06, 1.0,1.75, -1.2+.7*std::sin(t*1.1),-.3-.3*std::sin(t*2.2)}); break;
+        case DANCE: {
+            double b = t * PI / .5, sb = std::sin(b), hb = std::fabs(std::sin(b)); int beat = (int)(t / .5); bool odd = beat & 1; rate = 18;   // 120 beats a minute
+            if (var == 0) {                  // disco
+                face = beat / 8 % 2 ? -1 : 1;
+                if (odd) set({0,.44,1,0,-.12, .45,.1,-.25,.45, 2.5,.05,-.6,-.9}); else set({0,.44,1,0,.15, .15,.4,-.4,.1, .55,-.6,-.6,-.9});
+            } else if (var == 1)             // twist
+                { rate = 30; double d = .5 + .5 * std::sin(t * .9); set({0,.44,1,0,-.1*sb, .55+.45*d+.25*sb,.9+.9*d,.2+.45*d-.25*sb,.9+.8*d, .5+.8*sb,1.3,.5-.8*sb,1.3}); }
+            else if (var == 2) {             // can-can
+                up = .06 * hb; double k = std::fabs(std::sin(b / 2));
+                if (beat / 2 % 2) set({0,.44,1,0,-.12, 1.9*k,.9*(1-k),-.05,.05, 1.1,-1.9,-1.1,1.9}); else set({0,.44,1,0,-.12, -.05,.05,1.9*k,.9*(1-k), 1.1,-1.9,-1.1,1.9});
+            } else if (var == 3) {           // robot
+                rate = 45; static const double A[4][4] = {{1.57,1.57,-.2,0},{1.57,-1.57,-1.57,-1.57},{.2,0,-1.57,1.57},{2.6,-1.0,.5,1.57}};
+                int n = beat % 4; face = beat / 4 % 2 ? -1 : 1; set({0,.44,1,0,n == 2 ? .2 : 0, n & 1 ? .5 : .1,n & 1 ? .8 : 0,-.1,0, A[n][0],A[n][1],A[n][2],A[n][3]});
+            } else {                         // halling: kicks close to the floor, then a leap with a turn
+                double z = std::fmod(t, 3.2); rate = 26;
+                if (z < 2) { up = .05 * hb; double lo = 1.35; if (odd) set({0,.17,0,0,-.05, 1.45,.1,lo,2.35, .9,1.4,1.1,1.2}); else set({0,.17,0,0,-.05, lo,2.35,1.45,.1, .9,1.4,1.1,1.2}); }
+                else { double v = std::clamp((z - 2.2) / .75, 0.0, 1.0); up = 2.2 * v * (1 - v); turn = -2 * PI * v * v * (3 - 2 * v);
+                    if (v > 0 && v < 1) set({0,.44,1,0,.1, 1.7,.1,-.2,1.2, 1.6,.2,-1.4,-.2}); else set({0,.3,1,0,.3, .9,1.5,.8,1.45, -.6,.2,-.8,.2}); }
+            }
+            break; }
+        case COOK: { double f = flip();
+            if (cookLeft() < 3.4) set({0,.44,1,0,-.05, .15,.08,-.15,.08, 1.05+.1*std::sin(t*9),1.75, -.3,.6});
+            else set({0,.44,1,0,.1, .15,.1,-.15,.1, .4+(f > 0 ? .55*std::exp(-14*f) : .05*std::sin(t*5)),.75, f > 0 ? -.9 : -.35,.7});
+            break; }
+        case PLANE: { rate = 22; double z = std::fmod(t, 4.4);
+            if (z < .5) set({0,.44,1,0,0, .15,.05,-.15,.05, 1.9,.6,-.2,.2});
+            else if (z < .8) set({0,.44,1,0,-.25, .35,.2,-.3,.1, -2.6,-.9,.9,.2});    // takes aim
+            else if (z < 1.3) set({0,.44,1,0,.25, .5,.4,-.45,.1, 1.9,.2,-.7,.2});
+            else if (z < 3.7) set({0,.44,1,0,-.1, .12,.05,-.12,.05, .3,1.9,-.2,.1});   // looks after it
+            else set({0,.44,1,0,.05, .2,.15,-.2,.1, 2.1,.3,1.7,.3});
+            break; }
         case STUMBLE: rate = 25; set({.75*t/.45,.44,0,0,.1, .7,.5,-.6,.3, 2+std::sin(t*25),.2,-2+std::sin(t*23),.2}); break;
         }
         double f = 1 - std::exp(-rate * dt);
         for (int i = 0; i < 13; i++) p.v[i] += (q.v[i] - p.v[i]) * f;
+        if (up >= 0) lift = up; else lift *= std::exp(-14 * dt);
+        if (turn == 0 && spin != 0) p.v[0] += std::remainder(spin, 2 * PI);     // interrupted: straightens up the short way
+        spin = turn;
         faceS += (face - faceS) * (1 - std::exp(-16 * dt));
     }
 
@@ -380,10 +500,10 @@ struct Sim {
         const double TH = .22, SH = .22, TO = .3, UA = .19, FA = .2, HR = .115;
         const double* v = p.v; Figure o;
         double leg = std::max(TH * std::cos(v[5]) + SH * std::cos(v[5] - v[6]), TH * std::cos(v[7]) + SH * std::cos(v[7] - v[8]));
-        double hip = v[2] * leg + (1 - v[2]) * v[1], piv = hip * (1 - v[3]) + REACH * v[3], cr = std::cos(v[0]), sr = std::sin(v[0]);
+        double hip = v[2] * leg + (1 - v[2]) * v[1], piv = hip * (1 - v[3]) + REACH * v[3], cr = std::cos(v[0] + spin), sr = std::sin(v[0] + spin);
         auto P = [&](double px, double up) {        // body space -> screen
             double dx = px, du = up - piv, rx = dx * cr + du * sr, ru = -dx * sr + du * cr;
-            return std::pair<double,double>{rx * faceS * H, -(ru + piv) * H};
+            return std::pair<double,double>{rx * faceS * H, -(ru + piv + lift) * H};
         };
         auto L = [&](double ax, double au, double bx, double bu) { auto a = P(ax, au), b = P(bx, bu); o.lines.push_back({a.first, a.second, b.first, b.second}); };
         double nx = TO * std::sin(v[4]), nu = hip + TO * std::cos(v[4]);
@@ -398,6 +518,69 @@ struct Sim {
             L(sx, su, ex, eu); L(ex, eu, ex + FA * std::sin(b), eu - FA * std::cos(b));
         }
         auto h = P(nx + HR * std::sin(v[4]), nu + HR * std::cos(v[4])); o.hx = h.first; o.hy = h.second; o.hr = HR * H;
+        addProps(o);
         return o;
+    }
+
+    void addProps(Figure& o) const {
+        if (!playing(st)) return;
+        const uint32_t WHITE = 0xFCFCFA, DARK = 0x4A5058, RED = 0xE0402F, GOLD = 0xE9A93C;
+        double F = face, s = pop();
+        Pt hand{o.lines[6].x1, o.lines[6].y1}, hand2{o.lines[8].x1, o.lines[8].y1};
+        auto add = [&](Prop::Kind k, std::vector<Pt> p, uint32_t c, double w = 0, bool front = false, bool halo = true, double a = 1) {
+            Prop q; q.kind = k; q.p = std::move(p); q.rgb = c; q.w = w * H; q.a = a; q.front = front; q.halo = halo; o.props.push_back(std::move(q)); };
+        auto G = [&](double fx, double up) { return Pt{fx * F * H, -up * H}; };          // from the ground where he stands
+        auto oval = [&](Pt c, double rx, double ry, uint32_t col, bool front = false, bool halo = true, double a = 1) { add(Prop::OVAL, {c, {rx * H, ry * H}}, col, 0, front, halo, a); };
+        auto notes = [&](double fx, double up, int n) {
+            for (int i = 0; i < n; i++) {
+                double u = std::fmod(t * .4 + (double)i / n, 1); if (t * .4 + (double)i / n < 1) continue;   // the first ones start at the mouth
+                double a = std::sin(PI * u), nx = fx + .5 * u + .06 * std::sin(u * 10 + i), nu = up + .5 * u; Pt c = G(nx, nu), top{c.x + .045 * H, c.y - .17 * H};
+                add(Prop::LINE, {{c.x + .045 * H, c.y}, top, {top.x + .07 * H, top.y + .05 * H}}, FIG, .025, false, true, a); oval(c, .05, .038, FIG, false, true, a);
+            } };
+        switch (st) {
+        case BALL: { double z, r = .085 * s; Pt c = G(.3, ballUp(z)); double a = t * 5;
+            oval(c, r, r, RED); add(Prop::LINE, {{c.x - r * H * .8 * std::cos(a), c.y - r * H * .8 * std::sin(a)}, {c.x + r * H * .8 * std::cos(a), c.y + r * H * .8 * std::sin(a)}}, WHITE, .02, false, false); break; }
+        case ROPE: {
+            double c = std::cos(2 * PI * t / .62), mid = -(.64 - .62 * c) * H, my = (mid - .125 * (hand.y + hand2.y)) / .75, bx = .2 * H; std::vector<Pt> q;
+            double d = hand.x > hand2.x ? 1 : -1;
+            for (int i = 0; i <= 20; i++) { double u = i / 20., e = 1 - u, a = e*e*e, b = 3*e*e*u, f = 3*e*u*u, g = u*u*u;
+                q.push_back({a * hand.x + b * (hand.x + d * bx) + f * (hand2.x - d * bx) + g * hand2.x, (a * hand.y + g * hand2.y) + (b + f) * my}); }
+            add(Prop::LINE, q, RED, .028); break; }
+        case SING: {
+            double dx = o.hx + F * .1 * H - hand.x, dy = o.hy + .04 * H - hand.y, l = std::max(1.0, std::hypot(dx, dy)); Pt e{hand.x + dx / l * .1 * H, hand.y + dy / l * .1 * H};
+            oval({o.hx + F * .045 * H, o.hy + .03 * H}, .022, .012 + .025 * std::fabs(std::sin(t * 6)), FIG, true, false);
+            add(Prop::LINE, {hand, e}, DARK, .04, true); oval(e, .042, .042, 0x8A929C, true); notes(.3, .95, 3); break; }
+        case DANCE: notes(.5, .85, 2); break;
+        case COOK: {
+            auto Q = [&](double fx, double up) { return G(.6 + (fx - .6) * s, up * s); };
+            add(Prop::AREA, {Q(.4, 0), Q(.4, .3), Q(.82, .3), Q(.82, 0)}, DARK); add(Prop::AREA, {Q(.47, .05), Q(.47, .19), Q(.75, .19), Q(.75, .05)}, 0xF2A33A, 0, false, false);
+            for (double k : {.49, .61, .73}) oval(Q(k, .245), .016 * s, .016 * s, WHITE, false, false);
+            Pt h = {o.hx, o.hy - .1 * H};    // chef's hat
+            for (int k = 0; k < 2; k++) for (int i = -1; i < 2; i++) { double q = k ? .065 : .082; oval({h.x + i * .065 * H, h.y - (i ? .13 : .16) * H}, q, q, k ? WHITE : DARK, true, !k); }   // dark edge, so it shows on white windows
+            add(Prop::LINE, {{h.x - .09 * H, h.y}, {h.x - .09 * H, h.y - .1 * H}}, DARK, .034, true, false); add(Prop::LINE, {{h.x + .09 * H, h.y}, {h.x + .09 * H, h.y - .1 * H}}, DARK, .034, true, false);
+            add(Prop::AREA, {{h.x - .09 * H, h.y}, {h.x - .09 * H, h.y - .13 * H}, {h.x + .09 * H, h.y - .13 * H}, {h.x + .09 * H, h.y}}, WHITE, 0, true, false);
+            add(Prop::LINE, {{h.x - .09 * H, h.y}, {h.x + .09 * H, h.y}}, 0xB9BEC6, .02, true, false);
+            bool eat = cookLeft() < 3.4; double f = flip(), rise = f > 0 && !eat ? .1 * std::exp(-10 * f) : 0;
+            add(Prop::LINE, {Q(.5, .36 + rise), Q(.52, .325 + rise), Q(.76, .325 + rise), Q(.78, .36 + rise)}, 0x2E3238, .035);
+            if (!eat) {
+                add(Prop::LINE, {Q(.5, .345 + rise), hand}, 0x2E3238, .03);
+                double j = 4 * f * (1 - f), a = f * 3 * PI; Pt c = Q(.64, .36 + .75 * j); double ca = std::cos(a) * .1 * H * s, sa = std::sin(a) * .1 * H * s;
+                add(Prop::LINE, {{c.x - ca, c.y - sa}, {c.x + ca, c.y + sa}}, GOLD, .04, true);
+                for (int i = 0; i < 2; i++) { double u = std::fmod(t * .5 + i * .5, 1); std::vector<Pt> q;
+                    for (int k = 0; k < 7; k++) q.push_back(Q(.57 + i * .14 + .025 * std::sin(k * 1.1 + t * 4), .45 + .25 * u + k * .03));
+                    add(Prop::LINE, q, 0xAEB6C0, .02, false, true, .8 * std::sin(PI * u)); }
+            } else { double r = .085 * std::clamp((cookLeft() - .4) / 2.6, 0.0, 1.0); if (r > .012) oval(hand, r, r * .8, GOLD, true); }
+            break; }
+        case PLANE: {
+            double u = planeU(), a; Pt c;
+            if (u < 0) { c = {hand.x, hand.y - .03 * H}; a = F > 0 ? -.2 : PI + .2; }
+            else { Pt p0 = planeAt(std::max(0.0, u - .01)), p1 = planeAt(std::min(1.0, u + .01)), m = planeAt(u); c = {m.x * H, -m.y * H}; a = std::atan2(-(p1.y - p0.y), p1.x - p0.x); }
+            double ca = std::cos(a), sa = std::sin(a), k = ca < 0 ? -1 : 1;             // never upside down
+            auto R = [&](double px, double py) { py *= k; return Pt{c.x + (px * ca - py * sa) * H * s, c.y + (px * sa + py * ca) * H * s}; };
+            std::vector<Pt> body{R(.17, 0), R(-.13, -.085), R(-.09, 0), R(-.13, .06), R(.17, 0)};
+            add(Prop::AREA, body, WHITE, 0, true); add(Prop::LINE, body, DARK, .014, true, false); add(Prop::LINE, {R(.17, 0), R(-.09, 0)}, DARK, .014, true, false);
+            break; }
+        default: break;
+        }
     }
 };
