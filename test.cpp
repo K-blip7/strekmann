@@ -1,3 +1,4 @@
+#include <set>
 #include "sim.h"
 #include <cstdio>
 #include <map>
@@ -96,12 +97,16 @@ int main() {
         for (int i = 0; i < 60 * 300; i++) { if (i % 2400 == 2399) std::rotate(w.wins.begin(), w.wins.begin() + 1 + q() % 2, w.wins.end()); s.step(D, w, -999, -999, 0); if (s.st == CLIMB) { if (o != CLIMB) climbs++;
           size_t k = 0; while (w.wins[k].id != s.win) k++; double e = s.side < 0 ? w.wins[k].r.l + 4 : w.wins[k].r.r - 4; for (size_t j = 0; j < k; j++) { auto& c = w.wins[j].r; for (double h = w.wins[k].r.t + 5; h < std::min(s.y, w.wins[k].r.b) - 5; h += 10) if (c.l < e && c.r > e && c.t < h && c.b > h) hid++; } } o = s.st; } }
       CHECK(climbs > 50 && !hid, "klatrer bare paa vindussider som synes (%d klatreturer, %d skjulte steder)", climbs, hid); }
-    { bool order = true, calm = true, edge = true; int kinds[BEASTS] = {}; World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1);
-      for (int r = 0; r < 60; r++) { Sim s = on(w, 1, 300 + 22 * r); s.rng.seed(r); s.catchMouse = false; s.texts[5] = {L"foer"}; s.texts[6] = {L"etter"}; s.play(DRAW); kinds[s.var]++; int n = 0; std::wstring o; double lo = s.x, hi = s.x;
-        while (s.st == DRAW) { double x = s.x; s.step(D, w, -999, -999, 0); lo = std::min(lo, s.x); hi = std::max(hi, s.x); if (s.bubble == L"etter" && s.bubbleT > .3 && std::fabs(s.x - x) > .5) calm = false;
-          if (s.bubble != o) { o = s.bubble; if (!o.empty()) { n++; if ((n == 1) != (o == L"foer") || (n == 2) != (o == L"etter") || s.beastSays != (n == 3)) order = false; } } }
-        if (n != 3 || s.gr != TOP) order = false; if (hi - lo < .6 * s.H || hi - lo > 5 * s.H) edge = false; }
-      CHECK(order, "tavla: tekst foer og etter at dyret vaakner, og saa sier dyret noe"); CHECK(calm, "han staar stille mens teksten kan leses"); CHECK(edge && kinds[0] && kinds[1] && kinds[2] && kinds[3], "alle fire dyr kommer, innenfor plassen: %d %d %d %d", kinds[0], kinds[1], kinds[2], kinds[3]); }
+    { bool order = true, calm = true, edge = true; World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1); const int SAYS[BEASTS] = {1, 1, 1, 1, 2, 2, 1, 3, 1, 2, 2, 2, 2, 3, 1};
+      for (int r = 0; r < 4 * BEASTS; r++) { Sim s = on(w, 1, 300 + 22 * r); s.rng.seed(r); s.catchMouse = false; s.texts[5] = {L"foer"}; s.texts[6] = {L"etter"}; s.wishVar = r % BEASTS; s.play(DRAW); int n = 0; std::wstring o; double lo = s.x, hi = s.x;
+        while (s.st == DRAW) { double x = s.x; s.step(D, w, -999, -999, 0); if (!s.moved) { lo = std::min(lo, s.x); hi = std::max(hi, s.x); } if (s.bubble == L"etter" && s.bubbleT > .3 && std::fabs(s.x - x) > .5) calm = false;
+          if (s.bubble != o) { o = s.bubble; if (!o.empty()) { n++; if ((n == 1) != (o == L"foer") || (n == 2) != (o == L"etter") || (n < 3 && s.beastSays)) order = false; } } }
+        if (n != 2 + SAYS[s.var] || s.gr == AIR) { order = false; printf("  tegning %d sa %d ting, gr %d\n", s.var, n, s.gr); } if (hi - lo < .6 * s.H || hi - lo > 5 * s.H) { edge = false; printf("  tegning %d gikk %.2f H\n", s.var, (hi - lo) / s.H); } }
+      CHECK(order, "tavla: tekst foer og etter at tegningen vaakner, og alt som skal sies under historien"); CHECK(calm, "han staar stille mens teksten kan leses"); CHECK(edge, "alle 15 historiene holder seg innenfor plassen"); }
+    { World w = base(); Sim s = on(w, 1, 900); std::set<int> k; bool twice = false; int last = -1; for (int i = 0; i < 10 * BEASTS; i++) { s.play(DRAW); if (s.var == last) twice = true; last = s.var; k.insert(s.var); if (i % BEASTS == BEASTS - 1) { if (k.size() != BEASTS) twice = true; k.clear(); } } CHECK(!twice, "alle 15 tegninger kommer foer noen gjentas"); }
+    { int ok = 0, n = 40; World w = base(); for (int r = 0; r < n; r++) { Sim s = on(w, 1, 900); s.rng.seed(r); s.catchMouse = false; s.wishVar = DOOR; s.play(DRAW); double x0 = s.x, y0 = s.y; while (s.st == DRAW && !s.moved) s.step(D, w, -999, -999, 0); double x = s.x, y = s.y; bool seen = false; for (auto& q : s.segs(w)) if (std::fabs(q.y - y) < 1 && x > q.l && x < q.r) seen = true; if (s.gr == FLOOR) seen = true; while (s.st == DRAW) s.step(D, w, -999, -999, 0); if (seen && s.gr != AIR && std::hypot(x - x0, y - y0) > 3 * s.H && std::fabs(s.y - y) < 1) ok++; }
+      CHECK(ok == n, "doera foerer til et annet sted som synes (%d av %d)", ok, n); }
+    { World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1); bool got = true; for (int side : {-1, 1}) { Sim s = on(w, 1, 900); s.catchMouse = false; s.wishVar = CAT; s.play(DRAW); double mx = 0, top = 0; while (s.st == DRAW && s.act < 6) { mx = s.stage + side * 1.5 * s.H; s.step(D, w, mx, s.y - 1.4 * s.H, 0); if (s.act > 3) top = std::max(top, s.catY); } if (std::fabs(s.stage + s.dirS * s.catU * s.H - mx) > .3 * s.H || top < .5) got = false; } CHECK(got, "katten loeper til musepekeren og hopper etter den"); }
     { World w = base(); w.wins[0].r = {100,500,1800,900}; w.wins.resize(1); Sim s = on(w, 1, 900); s.catchMouse = false; s.play(DRAW); while (s.act < 1) s.step(D, w, -999, -999, 0); double was = s.stage; for (int i = 0; i < 40; i++) { w.wins[0].r.l += 3; w.wins[0].r.r += 3; s.step(D, w, -999, -999, 0); } CHECK(s.st == DRAW && std::fabs(s.stage - was - 120) < 1, "tavla foelger med naar vinduet flyttes"); }
     // long random run, two screens of different height, windows moving about
     std::map<std::string,int> seen; std::map<std::string,int> why; bool sane = true;

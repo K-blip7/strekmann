@@ -28,7 +28,7 @@ static const IntItem keys[] = {{L"Ctrl+Alt+Q",'Q'},{L"Ctrl+Alt+X",'X'},{L"Ctrl+A
 static const IntItem akeys[] = {{L"Ctrl+Alt+S",'S'},{L"Ctrl+Alt+D",'D'},{L"Ctrl+Alt+F11",VK_F11},{L"Ingen",0}};   // makes him do something
 static const IntItem pkeys[] = {{L"Ctrl+Alt+P",'P'},{L"Ctrl+Alt+H",'H'},{L"Ctrl+Alt+F10",VK_F10},{L"Ingen",0}};   // hides him and brings him back
 struct ActItem { const wchar_t* n; St s; int v; };
-static const ActItem acts[] = {{L"Jag musa",CHASE,-1},{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Stek pannekaker",COOK,-1},{L"Bak brød",BREAD,-1},{L"Lag en festkake",CAKE,-1},{L"Jobb på datamaskinen",WORK,-1},{L"Les en bok",READ,-1},{L"Fly med ballonger",BALLOONS,-1},{L"Kjør bil",CAR,-1},{L"Gå på ski",SKI,-1},{L"Kjør snowboard",BOARD,-1},{L"Tryll",MAGIC,-1},{L"Tegn en gris",DRAW,PIG},{L"Tegn en elefant",DRAW,ELEPHANT},{L"Tegn en hund",DRAW,DOG},{L"Tegn en høne",DRAW,HEN},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
+static const ActItem acts[] = {{L"Jag musa",CHASE,-1},{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Stek pannekaker",COOK,-1},{L"Bak brød",BREAD,-1},{L"Lag en festkake",CAKE,-1},{L"Jobb på datamaskinen",WORK,-1},{L"Les en bok",READ,-1},{L"Fly med ballonger",BALLOONS,-1},{L"Kjør bil",CAR,-1},{L"Gå på ski",SKI,-1},{L"Kjør snowboard",BOARD,-1},{L"Tryll",MAGIC,-1},{L"Gris",DRAW,PIG},{L"Elefant",DRAW,ELEPHANT},{L"Hund",DRAW,DOG},{L"Høne",DRAW,HEN},{L"Katt",DRAW,CAT},{L"Edderkopp",DRAW,SPIDER},{L"Slange",DRAW,SNAKE},{L"Frosk",DRAW,FROG},{L"Dør",DRAW,DOOR},{L"Romskip",DRAW,UFO},{L"Regnsky",DRAW,CLOUD},{L"Fotball",DRAW,BALLGAME},{L"Seg selv",DRAW,TWIN},{L"Noe som blir feil",DRAW,OOPS},{L"Virvel",DRAW,SWIRL},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
     {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5}};
 static const int ACTS = sizeof acts / sizeof *acts;
 
@@ -233,7 +233,7 @@ static void draw() {
         Figure f = sim.figure(); float w = float(std::max(2.0, H * .062)), e = float(std::max(1.2, H * .022));
         auto X = [&](double v) { return float(v + ax); }; auto Y = [&](double v) { return float(v + ay); };
         drawProps(g, f, false, ax, ay, fg, halo, e);
-        for (int pass = 0; pass < 2; pass++) {
+        w *= float(f.scale); for (int pass = 0; pass < 2 && f.scale > 0; pass++) {
             Pen p(pass ? fg : halo, pass ? w : w + 2 * e); p.SetStartCap(LineCapRound); p.SetEndCap(LineCapRound);
             for (auto& l : f.lines) g.DrawLine(&p, X(l.x0), Y(l.y0), X(l.x1), Y(l.y1));
             float r = float(f.hr); 
@@ -269,7 +269,7 @@ static void drawBubble() {
     double w = std::ceil(box.Width) + 2 * pad, h = std::ceil(box.Height) + 1.4 * pad, hx = sim.x + f.hx, hy = sim.y + f.hy, r = f.hr + H * .1;
     // above his head, beside it when there is no room; for balloons always beside
     double L = m->full.l + 4, R = m->full.r - 4 - w, top = m->full.t + 4, bx = hx - w / 2 + sim.face * w * .25, by = hy - r - H * .22 - h; int sd = 0;
-    if (sim.st == DRAW && !sim.beastSays && sim.manU > -.3) by = std::min(by, sim.y - 1.48 * H - h);      // clear of the board
+    if (sim.st == DRAW && !sim.beastSays && !sim.moved) by = std::min(by, sim.y - 1.48 * H - h);      // clear of the board
     if (sim.st == BALLOONS || by < top) { sd = (sim.face > 0) == (sim.st == BALLOONS) ? -1 : 1; if (sd > 0 ? hx + r + H * .5 > R : hx - r - H * .5 - w < L) sd = -sd; bx = sd > 0 ? hx + r + H * .5 : hx - r - H * .5 - w; by = hy - h * .7; }
     bx = std::clamp(bx, L, std::max(L, R)); by = std::max(by, top);
     double cx = std::clamp(hx, bx + h * .5, bx + w - h * .5), cy = by + h / 2, tx = sd ? hx + sd * (r + H * .06) : hx + (bx + w / 2 > hx ? 1 : -1) * f.hr * .5, ty = sd ? hy : hy - r;    // the tail points at his mouth
@@ -287,6 +287,9 @@ static void drawBubble() {
         g.DrawPath(&line, &p); g.DrawPolygon(&line, t, 3); g.FillPath(&white, &p); g.FillPolygon(&white, t, 3);
         g.DrawString(sim.bubble.c_str(), -1, &font, RectF(X + pad * .5f, Y + pad * .7f, rw - pad, rh), &sf, &ink);
     }
+    if (double k = sim.eaten()) { Pt m = sim.beastHead(); double z = 1 - .9 * k, mx = sim.x + m.x, my = sim.y + m.y, bcx = bx + w / 2, bcy = by + h / 2, qx = bcx + (mx - bcx) * k, qy = bcy + (my - bcy) * k;        // on its way into the frog
+        std::vector<BYTE> was((BYTE*)px, (BYTE*)px + W * HH * 4); { Bitmap a(W, HH, W * 4, PixelFormat32bppPARGB, was.data()), b(W, HH, W * 4, PixelFormat32bppPARGB, (BYTE*)px); Graphics g(&b); g.Clear(Color(0, 0, 0, 0)); g.DrawImage(&a, RectF(0, 0, REAL(W * z), REAL(HH * z)), 0, 0, REAL(W), REAL(HH), UnitPixel); }
+        x0 = std::floor(qx - (bcx - x0) * z); y0 = std::floor(qy - (bcy - y0) * z); }
     GdiFlush(); double fade = std::clamp(std::min(sim.bubbleT / .18, (sim.bubbleDur - sim.bubbleT) / .25), 0.0, 1.0);
     POINT pos{(LONG)x0, (LONG)y0}, src{0, 0}; SIZE sz{W, HH}; BLENDFUNCTION bf{AC_SRC_OVER, 0, BYTE(255 * fade), AC_SRC_ALPHA};
     UpdateLayeredWindow(bub, scr, &pos, &sz, dc, &src, 0, &bf, ULW_ALPHA); if (!up) { up = true; SetWindowPos(bub, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW); }
@@ -414,7 +417,7 @@ static void newsDraw(DRAWITEMSTRUCT* i) {
     DrawTextW(i->hDC, news.c_str(), -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX); SelectObject(i->hDC, o); DeleteObject(f);
 }
 static void menu() {
-    HMENU m = CreatePopupMenu(), mc = CreatePopupMenu(), ms = CreatePopupMenu(), mf = CreatePopupMenu(), mk = CreatePopupMenu(), ma = CreatePopupMenu(), mt = CreatePopupMenu(), mp = CreatePopupMenu(), ml = CreatePopupMenu();
+    HMENU m = CreatePopupMenu(), mc = CreatePopupMenu(), ms = CreatePopupMenu(), mf = CreatePopupMenu(), mk = CreatePopupMenu(), ma = CreatePopupMenu(), mt = CreatePopupMenu(), mp = CreatePopupMenu(), md = CreatePopupMenu(), ml = CreatePopupMenu();
     bool std_ = false; for (int i = 0; i < 9; i++) { bool on = cols[i].c == color; std_ |= on; AppendMenuW(mc, on ? MF_CHECKED : 0, C_COL + i, cols[i].n); }
     AppendMenuW(mc, MF_SEPARATOR, 0, 0); AppendMenuW(mc, std_ ? 0 : MF_CHECKED, C_CUSTOM, L"Velg egen farge…");
     for (int i = 0; i < 4; i++) AppendMenuW(ms, sizes[i].v == size_ ? MF_CHECKED : 0, C_SIZE + i, sizes[i].n);
@@ -428,7 +431,7 @@ static void menu() {
     std::wstring any = L"Finn på noe"; for (int i = 0; i < 4; i++) { AppendMenuW(mt, akeys[i].v == akey ? MF_CHECKED : 0, C_AKEY + i, akeys[i].n); if (akey && akeyOk && akeys[i].v == akey) any += std::wstring(L"\t") + akeys[i].n; }
     std::wstring hide = L"Pause (gjem ham)"; for (int i = 0; i < 4; i++) { AppendMenuW(mp, pkeys[i].v == pkey ? MF_CHECKED : 0, C_PKEY + i, pkeys[i].n); if (pkey && pkeyOk && pkeys[i].v == pkey) hide += std::wstring(L"\t") + pkeys[i].n; }
     AppendMenuW(ma, 0, C_ANY, any.c_str()); AppendMenuW(ma, MF_SEPARATOR, 0, 0);
-    for (int i = 0; i < ACTS; i++) { if (i && acts[i].s == DANCE && acts[i - 1].s != DANCE) AppendMenuW(ma, MF_SEPARATOR, 0, 0); AppendMenuW(ma, 0, C_ACT + i, acts[i].n); }
+    for (int i = 0; i < ACTS; i++) { if (i && acts[i].s == DANCE && acts[i - 1].s != DANCE) AppendMenuW(ma, MF_SEPARATOR, 0, 0); if (acts[i].s == DRAW) { if (acts[i - 1].s != DRAW) AppendMenuW(ma, MF_POPUP, (UINT_PTR)md, L"Tegn på tavla"); AppendMenuW(md, 0, C_ACT + i, acts[i].n); } else AppendMenuW(ma, 0, C_ACT + i, acts[i].n); }
     AppendMenuW(m, MF_POPUP, (UINT_PTR)ma, L"Gjør noe nå");
     AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, hide.c_str()); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     AppendMenuW(m, MF_POPUP, (UINT_PTR)mc, L"Farge"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ms, L"Størrelse"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, L"Hvor aktiv han er"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mf, L"Hvor lett han faller");
