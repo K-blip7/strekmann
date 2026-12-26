@@ -6,7 +6,7 @@ En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskan
 
 ## Last ned
 
-**[Last ned Strekmann.exe](https://github.com/K-blip7/strekmann/releases/latest/download/Strekmann.exe)** (Windows 10 eller 11, 64-bit)
+**[Last ned Strekmann.exe](https://github.com/K-blip7/strekmann/raw/main/Strekmann.exe)** (Windows 10 eller 11, 64-bit)
 
 1. Last ned filen og legg den et fast sted, for eksempel i Dokumenter.
 2. Dobbeltklikk på den. Det er ingen installasjon, og du trenger ikke administratorrettigheter.
@@ -65,6 +65,7 @@ g++ -std=c++17 -O2 test.cpp -o test && ./test
 
 | Fil | Innhold |
 |---|---|
+| `Strekmann.exe` | ferdig program, bygget fra denne koden |
 | `sim.h` | bevegelse, oppførsel og kroppsstillinger |
 | `main.cpp` | vinduer, tegning, meny og innstillinger |
 | `test.cpp` | tester |
