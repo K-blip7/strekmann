@@ -38,7 +38,9 @@ static std::wstring ini; static UINT taskbarMsg; static HICON icon;
 static HDC mem; static HBITMAP dib; static void* bits; static int cw, ch;
 static LARGE_INTEGER freq, prevT; static double enumAge = 9, topAge = 0;
 
+static void saveBags() { std::string s = sim.packBags(); WritePrivateProfileStringW(L"Strekmann", L"Bunke", std::wstring(s.begin(), s.end()).c_str(), ini.c_str()); }      // what he has left to do before anything is repeated
 static void save() {
+    saveBags();
     auto w = [](const wchar_t* k, int v) { WritePrivateProfileStringW(L"Strekmann", k, std::to_wstring(v).c_str(), ini.c_str()); };
     w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"HurtigtastFinnPaa", akey); w(L"HurtigtastPause", pkey); w(L"Aktivitetsnivaa", level); w(L"FangMusa", sim.catchMouse); w(L"OppdaterAutomatisk", autoUpd);
 }
@@ -48,6 +50,7 @@ static void load() {
     auto r = [](const wchar_t* k, int d) { return (int)GetPrivateProfileIntW(L"Strekmann", k, d, ini.c_str()); };
     color = r(L"Farge", color) & 0xFFFFFF; size_ = std::clamp(r(L"Storrelse", 72), 30, 300);
     limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); akey = r(L"HurtigtastFinnPaa", 'S'); pkey = r(L"HurtigtastPause", 'P'); level = std::clamp(r(L"Aktivitetsnivaa", r(L"Aktivitet", 1) >= 2 ? 4 : 1), 0, 4);      // before 1.13 the levels were others
+    wchar_t bags[512]; GetPrivateProfileStringW(L"Strekmann", L"Bunke", L"", bags, 512, ini.c_str()); std::string bs; for (wchar_t* q = bags; *q; q++) bs += (char)*q; sim.unpackBags(bs);
     sim.setLevel(level); sim.catchMouse = r(L"FangMusa", 1) != 0; autoUpd = r(L"OppdaterAutomatisk", 0) != 0;
 }
 static const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -375,7 +378,7 @@ static void tick() {
 #ifdef STREK_TEST
     if (auto e = _wgetenv(L"STREK_IDLE")) idle = _wtof(e);
 #endif
-    sim.step(dt, world, c.x, c.y, idle);
+    sim.step(dt, world, c.x, c.y, idle); static int things = 0; if (sim.things != things) { things = sim.things; saveBags(); }
 #ifdef STREK_TEST
     static St ls = SPLAT; static FILE* lf = _wfopen(L"strek.log", L"w");
     if (sim.st != ls) { ls = sim.st; fprintf(lf, "%.2f %s gr=%d win=%p x=%.0f y=%.0f %s\n", sim.clock, stName[sim.st], sim.gr, (void*)sim.win, sim.x, sim.y, sim.reason.c_str()); fflush(lf); }

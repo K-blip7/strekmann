@@ -6,6 +6,7 @@
 #include <random>
 #include <algorithm>
 #include <string>
+#include <cstdlib>
 
 struct Rc { double l, t, r, b; };
 struct Win { intptr_t id; Rc r; };          // front to back
@@ -81,7 +82,7 @@ struct Sim {
     double timeTo(double v) const { double g = grav(), h = my + REACH * H - y, q = v * v + 2 * g * h; return q < 0 ? .1 : std::max(.05, (-v + std::sqrt(q)) / g); }
     void leap() {
         double rise = std::max(0.0, y - my - REACH * H) + .5 * H; vy = -std::sqrt(2 * grav() * rise); vx = std::clamp((mx - x) / timeTo(vy), -14 * H, 14 * H);
-        ignore = 0; target = 0; tooFar = false; grabbing = true; gr = AIR; win = 0; go(JUMP);
+        ignore = 0; target = 0; tooFar = through = false; grabbing = true; gr = AIR; win = 0; go(JUMP);
     }
     bool touches() const { return std::fabs(mx - x) < .5 * H && my < y + .1 * H && my > y - (REACH + .35) * H; }
     double idle = 0, sleepAfter = 180, roamAfter = 20;
@@ -192,7 +193,7 @@ struct Sim {
         double T = -vy / g + std::sqrt(2 * std::max(0.0, up + ny - y) / g);
         vx = (nx - x) / T; tooFar = std::fabs(vx) > LEAP * H; vx = std::clamp(vx, -LEAP * H, LEAP * H); if (std::fabs(vx) > 5) face = vx > 0 ? 1 : -1;
         ignore = (gr == TOP) ? win : 0; if (ignore == id) ignore = 0;
-        ignoreT = 9; target = id; targetY = ny; grabbing = false;
+        ignoreT = 9; target = id; targetY = ny; grabbing = through = false;
         gr = AIR; win = 0; plan = 0; go(JUMP);
     }
     double grav() const { return 34 * H; }
@@ -457,24 +458,64 @@ struct Sim {
         else if (st != DRAW && lineDue(k)) { said++; speak(k); }
     }
     bool rides(St s) const { return s == RUN || s == CAR || s == SKI || s == BOARD; }
-    bool planPlay(double a, double b, bool nap = true) {
-        if (bag.empty()) { bag = {BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ, BALLOONS, CAR, SKI, BOARD, MAGIC, DRAW, DRAW, SLEEP}; std::shuffle(bag.begin(), bag.end(), rng); }
+    static std::vector<St> fullBag() { return {BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ, BALLOONS, CAR, SKI, BOARD, MAGIC, DRAW, DRAW, SLEEP}; }
+    void fillBag() { bag = fullBag(); std::shuffle(bag.begin(), bag.end(), rng); }
+    // what is left in the two bags, so he goes on where he was the next time he starts
+    std::string packBags() const {
+        std::string s = std::to_string((int)STATES) + "." + std::to_string((int)BEASTS); for (St b : bag) s += "," + std::to_string((int)b); s += ",-1"; for (int b : drawBag) s += "," + std::to_string(b); return s;
+    }
+    void unpackBags(const std::string& s) {                  // anything odd, or from a version with other activities: starts afresh
+        if (s.rfind(std::to_string((int)STATES) + "." + std::to_string((int)BEASTS) + ",", 0) != 0) return;
+        std::vector<St> b, left = fullBag(); std::vector<int> d; bool second = false;
+        for (size_t i = s.find(','); i != std::string::npos; i = s.find(',', i + 1)) {
+            int v = std::atoi(s.c_str() + i + 1); if (v == -1) { second = true; continue; }
+            if (second) { if (v < 0 || v >= BEASTS || std::find(d.begin(), d.end(), v) != d.end()) return; d.push_back(v); }
+            else { auto f = std::find(left.begin(), left.end(), (St)v); if (f == left.end()) return; left.erase(f); b.push_back((St)v); }
+        }
+        if (second) { bag = b; drawBag = d; }
+    }
+    bool planPlay(double a, double b) {
+        if (bag.empty()) fillBag();
+        auto skip = [&](St s) { return shy() && (s == SLEEP || s == READ); };                    // he does those anyway
         for (size_t i = 0; i < bag.size(); i++) {
-            if (bag[i] == SLEEP && !nap) continue; if (shy() && (bag[i] == SLEEP || bag[i] == READ)) continue;      // he does those anyway
+            if (skip(bag[i])) continue;
             double m = room(bag[i]) * H; if (b - a < 2 * m + 4) continue;
             nextAct = bag[i]; bag.erase(bag.begin() + i);
             walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3; return true;
         }
+        for (size_t i = 0; i < bag.size(); i++) if (!skip(bag[i])) { St s = bag[i]; bag.erase(bag.begin() + i); ask(s); go(STAND, 1); return true; }      // only those that need more room are left: finds a better place
         bag.clear(); return false;
     }
-    void ask(St s, int v = -1) { if (s == CHASE) { eager = 20; return; } wish = s; wishAny = false; wishVar = v; wishT = 20; }
-    void askAny() { wish = STAND; wishAny = true; wishVar = -1; wishT = 20; }   // whatever he likes, but no nap
-    void grantWish(const World& w, double dt) {              // as soon as he has both feet on the ground and room for it
+    void ask(St s, int v = -1) { if (s == CHASE) { eager = 20; return; } wish = s; wishAny = false; wishVar = v; wishT = 20; seeks = 0; }
+    void askAny() { wish = STAND; wishAny = true; wishVar = -1; wishT = 20; seeks = 0; }   // whatever he likes, but no nap
+    int seeks = 0; bool seeking = false, through = false;        // on his way to a place with more room; jumping all the way down in front of the windows
+    // it is too narrow here: the nearest window edge with room he can jump to, or else down on the floor
+    bool seekRoom(const World& w, double a, double b, double m) {
+        if (gr != TOP || ++seeks > 4) return false;
+        double best = 1e9; intptr_t id = 0; double fx = 0;
+        for (auto& s : segs(w)) {
+            if (s.id == win || s.r - s.l < 2 * m + 4 || y - s.y > 3 * H || (s.id == missed && missedT > 0)) continue;
+            double lo = s.l + .5 * H, hi = s.r - .5 * H, from = std::clamp(std::clamp(x, lo, hi), a + .2 * H, std::max(a + .2 * H, b - .2 * H)), nx = std::clamp(from, lo, hi), far_ = std::fabs(nx - from) + .3 * std::fabs(from - x) + .2 * std::fabs(s.y - y);
+            if (std::fabs(nx - from) < 6 * H && far_ < best) { best = far_; id = s.id; fx = from; jx = nx; jy = s.y; }
+        }
+        if (!id) {
+            const Mon* q = monAt(w, x, y); bool l = x - a < b - x; fx = l ? std::min(a + .25 * H, x) : std::max(b - .25 * H, x);
+            jx = std::clamp(fx + (l ? -1.2 : 1.2) * H, q->work.l + .3 * H, q->work.r - .3 * H); jy = floorY(w, jx, y);
+        }
+        walkTo(fx); plan = 2; planId = id; seeking = true; wishT = 20; return true;
+    }
+    void grantWish(const World& w, double dt) {              // as soon as he has both feet on the ground, and has found room for it
         if (wish == STAND && !wishAny) return;
         if ((wishT -= dt) < 0) { wish = STAND; wishAny = false; wishVar = -1; return; }
-        double a, b, m = wishAny ? 0 : room(wish) * H;
-        if ((gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || !span(w, a, b) || b - a < 2 * m + 4) return;
-        if (wishAny) { if (planPlay(a, b, false)) wishAny = false; return; }
+        double a, b;
+        if ((gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || !span(w, a, b)) return;
+        if (wishAny) {                                           // the next one in the bag
+            size_t i = 0; while (i < bag.size() && bag[i] == SLEEP) i++;
+            if (i == bag.size()) { fillBag(); i = bag[0] == SLEEP; }
+            wish = bag[i]; bag.erase(bag.begin() + i); wishAny = false; wishVar = -1; seeking = false;
+        } else if (seeking && st == WALK && plan == 2) return;
+        double m = room(wish) * H; seeking = false;
+        if (b - a < 2 * m + 4) { if (!seekRoom(w, a, b, m)) { wish = STAND; wishVar = -1; } return; }
         nextAct = wish; wish = STAND; walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3;
     }
     void play(St s) {
@@ -506,6 +547,7 @@ struct Sim {
     void decide(const World& w) {
         plan = 0;
         double a, b; if (!span(w, a, b)) { fall("no-support"); return; }
+        if (wish != STAND || wishAny) { go(STAND, .2); return; }      // has something to do already
         if (idle > sleepAfter) { go(SLEEP); return; }
         bool roam = idle > roamAfter && !shy(); auto sg = segs(w);
         if (bored > (roam ? boredAlone : boredBusy) && rnd() < .9 && planPlay(a, b)) return;
@@ -711,7 +753,7 @@ struct Sim {
             const Win* q = find(w, planId);
             if (q && needsLadder(q->r) && sideSeen(w, planId, planSide, y) && std::fabs((planSide < 0 ? q->r.l - (.13 + LEAN) * H : q->r.r + (.13 + LEAN) * H) - x) < .3 * H) { raiseLadder(w, q->r); return; }
         } else if (pl == 2) {
-            if (planId == 0) { jumpTo(jx, jy, 0); return; }
+            if (planId == 0) { bool all = seeking; jumpTo(jx, jy, 0); through = all; return; }
             for (auto& s : segs(w)) if (s.id == planId && jx >= s.l && jx <= s.r && std::fabs(s.y - jy) < 4) { jumpTo(jx, s.y, planId); return; }
         }
         if (rnd() < .5) go(SIT, (idle > roamAfter ? rnd(3, 6) : rnd(8, 25)) * rest); else decide(w);
@@ -740,6 +782,7 @@ struct Sim {
             if (s.id == ignore || py > s.y + 1 || y < s.y || x < s.l || x > s.r) continue;
             if (grabbing && my > s.y - .1 * H) continue;           // dives past the edge, the mouse is further down
             if (grabbing && touches()) { grab(); return; }
+            if (st == JUMP && through) continue;
             if (st == JUMP && target && s.id != target && y < targetY + .1 * H) continue;
             land(w, TOP, s.id, s.y); return;
         }

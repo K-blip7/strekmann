@@ -16,7 +16,7 @@ Programmet er ikke digitalt signert, så Windows kan vise en advarsel første ga
 
 ## Når han kjeder seg
 
-Som standard er han rolig: han sitter, leser og sover, og finner på noe omtrent hvert tiende minutt. Under **Hvor aktiv han er** kan du velge om han skal gjøre mer, eller bare være der. Du kan også be ham om det når som helst: trykk **Ctrl+Alt+S**, så finner han på noe tilfeldig, eller velg selv under **Gjør noe nå** i menyen:
+Som standard er han rolig: han sitter, leser og sover, og finner på noe omtrent hvert tiende minutt. Under **Hvor aktiv han er** kan du velge om han skal gjøre mer, eller bare være der. Du kan også be ham om det når som helst: trykk **Ctrl+Alt+S**, så finner han på noe tilfeldig, eller velg selv under **Gjør noe nå** i menyen. Er det for trangt der han står, hopper han til et sted med plass:
 
 - spretter med ball
 - løper, hopper og slår salto
