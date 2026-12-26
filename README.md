@@ -2,7 +2,7 @@
 
 En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskantene og oppgavelinja, klatrer opp på vinduer (med stige hvis de er for høyt oppe), hopper mellom dem (men er det for langt, faller han), prøver å fange musa og faller av hvis du flytter vinduet hans for fort.
 
-![24 av tingene Strekmann gjør](bilder/aktiviteter.png)
+![29 av tingene Strekmann gjør](bilder/aktiviteter.png)
 
 ## Last ned
 
@@ -26,6 +26,7 @@ Omtrent hvert halve minutt finner han på noe selv, og du kan velge om han skal 
 - steker pannekaker, baker brød og lager festkake
 - jobber på datamaskinen eller leser en bok
 - kaster papirfly
+- flyr med ballonger, kjører bil, går på ski, kjører snowboard og tryller, og sier noe i en **snakkeboble**
 - tar en lur
 
 Er PC-en urørt i tre minutter, legger han seg til å sove. Han skjuler seg når du ser film eller spiller i fullskjerm.
@@ -42,6 +43,7 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Hvor aktiv han er | rolig, normal, aktiv eller veldig aktiv |
 | Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
 | Prøver å fange musa | slår musejakten av eller på |
+| Rediger snakkebobler | hva han sier. Du kan skrive flere tekster til hver bevegelse, og han velger en tilfeldig |
 | Start med Windows | starter ham sammen med PC-en |
 | Hurtigtast for å finne på noe | Ctrl+Alt+S er valgt fra start |
 | Hurtigtast for å avslutte | Ctrl+Alt+Q er valgt fra start |

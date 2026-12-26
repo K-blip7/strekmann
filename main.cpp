@@ -15,7 +15,7 @@
 using namespace Gdiplus;
 
 enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1, HK_ACT,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900 };
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900 };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
@@ -27,11 +27,11 @@ static const IntItem keys[] = {{L"Ctrl+Alt+Q",'Q'},{L"Ctrl+Alt+X",'X'},{L"Ctrl+A
 
 static const IntItem akeys[] = {{L"Ctrl+Alt+S",'S'},{L"Ctrl+Alt+D",'D'},{L"Ctrl+Alt+F11",VK_F11},{L"Ingen",0}};   // makes him do something
 struct ActItem { const wchar_t* n; St s; int v; };
-static const ActItem acts[] = {{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Stek pannekaker",COOK,-1},{L"Bak brød",BREAD,-1},{L"Lag en festkake",CAKE,-1},{L"Jobb på datamaskinen",WORK,-1},{L"Les en bok",READ,-1},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
+static const ActItem acts[] = {{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Stek pannekaker",COOK,-1},{L"Bak brød",BREAD,-1},{L"Lag en festkake",CAKE,-1},{L"Jobb på datamaskinen",WORK,-1},{L"Les en bok",READ,-1},{L"Fly med ballonger",BALLOONS,-1},{L"Kjør bil",CAR,-1},{L"Gå på ski",SKI,-1},{L"Kjør snowboard",BOARD,-1},{L"Tryll",MAGIC,-1},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
     {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5}};
 static const int ACTS = sizeof acts / sizeof *acts;
 
-static HINSTANCE hi; static HWND hwnd, owner; static Sim sim; static World world;
+static HINSTANCE hi; static HWND hwnd, owner, bub, dlg; static Sim sim; static World world;
 static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q', akey = 'S', level = 1; static bool quitting, paused, shown = true, hotkeyOk = true, akeyOk = true;
 static std::wstring ini; static UINT taskbarMsg; static HICON icon;
 static HDC mem; static HBITMAP dib; static void* bits; static int cw, ch;
@@ -250,11 +250,105 @@ static void draw() {
     UpdateLayeredWindow(hwnd, scr, &pos, &sz, mem, &src, 0, &bf, ULW_ALPHA); ReleaseDC(0, scr);
 }
 
+// ---- speech bubble: a window of its own, so it can be any size and stay on the screen ----
+static void drawBubble() {
+    static bool up = false; if (sim.bubble.empty() || !shown) { if (up) ShowWindow(bub, SW_HIDE); up = false; return; }
+    double H = sim.H, dpi = dpiScale(); Figure f = sim.figure(); const Mon* m = sim.monAt(world, sim.x, sim.y - H / 2); if (!m) return;
+    float em = float(std::max(14 * dpi, H * .19)), pad = em * .65f, e = float(std::max(1.5, H * .022)), maxW = float(std::min(em * 15., (m->full.r - m->full.l) * .6));
+    static FontFamily segoe(L"Segoe UI"); const FontFamily* ff = segoe.IsAvailable() ? &segoe : FontFamily::GenericSansSerif();
+    Font font(ff, em, FontStyleRegular, UnitPixel); StringFormat sf; sf.SetAlignment(StringAlignmentCenter);
+    RectF box; { Bitmap b1(1, 1, PixelFormat32bppPARGB); Graphics g(&b1); g.SetTextRenderingHint(TextRenderingHintAntiAlias); g.MeasureString(sim.bubble.c_str(), -1, &font, RectF(0, 0, maxW, em * 12), &sf, &box); }
+    double w = std::ceil(box.Width) + 2 * pad, h = std::ceil(box.Height) + 1.4 * pad, hx = sim.x + f.hx, hy = sim.y + f.hy, r = f.hr + H * .1;
+    // above his head, beside it when there is no room; for balloons always beside
+    double L = m->full.l + 4, R = m->full.r - 4 - w, top = m->full.t + 4, bx = hx - w / 2 + sim.face * w * .25, by = hy - r - H * .22 - h; int sd = 0;
+    if (sim.st == BALLOONS || by < top) { sd = (sim.face > 0) == (sim.st == BALLOONS) ? -1 : 1; if (sd > 0 ? hx + r + H * .5 > R : hx - r - H * .5 - w < L) sd = -sd; bx = sd > 0 ? hx + r + H * .5 : hx - r - H * .5 - w; by = hy - h * .7; }
+    bx = std::clamp(bx, L, std::max(L, R)); by = std::max(by, top);
+    double cx = std::clamp(hx, bx + h * .5, bx + w - h * .5), cy = by + h / 2, tx = sd ? hx + sd * (r + H * .06) : hx + (bx + w / 2 > hx ? 1 : -1) * f.hr * .5, ty = sd ? hy : hy - r;    // the tail points at his mouth
+    if (sd) cx = sd > 0 ? bx + h * .4 : bx + w - h * .4;
+    double M = e + 2, x0 = std::floor(std::min(bx, tx) - M), y0 = std::floor(std::min(by, ty) - M); int W = int(std::max(bx + w, tx) + M - x0) + 1, HH = int(std::max(by + h, ty) + M - y0) + 1;
+    HDC scr = GetDC(0), dc = CreateCompatibleDC(scr); BITMAPINFO bi{}; bi.bmiHeader = {sizeof(BITMAPINFOHEADER), W, -HH, 1, 32, BI_RGB}; void* px = 0;
+    HBITMAP bmp = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, &px, 0, 0); if (!bmp) { DeleteDC(dc); ReleaseDC(0, scr); return; }
+    HGDIOBJ old = SelectObject(dc, bmp);
+    {
+        Bitmap bm(W, HH, W * 4, PixelFormat32bppPARGB, (BYTE*)px); Graphics g(&bm); g.Clear(Color(0, 0, 0, 0)); g.SetSmoothingMode(SmoothingModeAntiAlias); g.SetTextRenderingHint(TextRenderingHintAntiAlias);
+        float X = float(bx - x0), Y = float(by - y0), rw = float(w), rh = float(h), q = std::min(rh, em * 1.6f); GraphicsPath p;
+        p.AddArc(X, Y, q, q, 180, 90); p.AddArc(X + rw - q, Y, q, q, 270, 90); p.AddArc(X + rw - q, Y + rh - q, q, q, 0, 90); p.AddArc(X, Y + rh - q, q, q, 90, 90); p.CloseFigure();
+        float tw = em * .42f, ax = float(cx - x0), ay = float(cy - y0); PointF t[3]; if (sd) t[0] = {ax, ay - tw}, t[1] = {ax, ay + tw}; else t[0] = {ax - tw, ay}, t[1] = {ax + tw, ay}; t[2] = {float(tx - x0), float(ty - y0)};
+        Pen line(Color(255, 40, 44, 50), 2 * e); line.SetLineJoin(LineJoinRound); SolidBrush white(Color(255, 255, 255, 255)), ink(Color(255, 30, 32, 38));
+        g.DrawPath(&line, &p); g.DrawPolygon(&line, t, 3); g.FillPath(&white, &p); g.FillPolygon(&white, t, 3);
+        g.DrawString(sim.bubble.c_str(), -1, &font, RectF(X + pad * .5f, Y + pad * .7f, rw - pad, rh), &sf, &ink);
+    }
+    GdiFlush(); double fade = std::clamp(std::min(sim.bubbleT / .18, (sim.bubbleDur - sim.bubbleT) / .25), 0.0, 1.0);
+    POINT pos{(LONG)x0, (LONG)y0}, src{0, 0}; SIZE sz{W, HH}; BLENDFUNCTION bf{AC_SRC_OVER, 0, BYTE(255 * fade), AC_SRC_ALPHA};
+    UpdateLayeredWindow(bub, scr, &pos, &sz, dc, &src, 0, &bf, ULW_ALPHA); if (!up) { up = true; SetWindowPos(bub, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW); }
+    SelectObject(dc, old); DeleteObject(bmp); DeleteDC(dc); ReleaseDC(0, scr);
+}
+
+// ---- his lines: snakkebobler.txt beside the settings, UTF-8, "[Ballonger]" and then one line for each text ----
+static std::wstring textFile() { return ini.substr(0, ini.rfind(L'\\')) + L"\\snakkebobler.txt"; }
+static std::wstring trim(const std::wstring& s) { size_t a = s.find_first_not_of(L" \t\r\xFEFF"), b = s.find_last_not_of(L" \t\r"); return a == std::wstring::npos ? L"" : s.substr(a, b - a + 1); }
+static const size_t MAXLEN = 90, MAXTEXTS = 40;
+static Texts split(const std::wstring& s) {
+    Texts o; size_t i = 0; while (i <= s.size() && o.size() < MAXTEXTS) { size_t j = std::min(s.find(L'\n', i), s.size()); std::wstring t = trim(s.substr(i, j - i)); if (!t.empty()) o.push_back(t.substr(0, MAXLEN)); i = j + 1; }
+    return o;
+}
+static std::wstring join(const Texts& t) { std::wstring s; for (auto& k : t) s += k + L"\r\n"; return s; }
+static void loadTexts() {
+    Texts got[TALKS]; std::string raw; if (FILE* f = _wfopen(textFile().c_str(), L"rb")) { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) && raw.size() < 200000) raw.append(b, n); fclose(f); }
+    int n = MultiByteToWideChar(CP_UTF8, 0, raw.data(), (int)raw.size(), 0, 0); std::wstring s(n, 0); if (n) MultiByteToWideChar(CP_UTF8, 0, raw.data(), (int)raw.size(), &s[0], n);
+    int k = -1; size_t i = 0; while (i < s.size()) { size_t j = std::min(s.find(L'\n', i), s.size()); std::wstring t = trim(s.substr(i, j - i)); i = j + 1; if (t.empty()) continue;
+        int head = -1; for (int q = 0; q < TALKS; q++) if (t == std::wstring(L"[") + talkName[q] + L"]") head = q;
+        if (head >= 0) k = head; else if (k >= 0 && got[k].size() < MAXTEXTS) got[k].push_back(t.substr(0, MAXLEN)); }
+    for (int q = 0; q < TALKS; q++) { sim.texts[q] = got[q].empty() ? standardTexts(q) : got[q]; sim.lastText[q] = -1; }
+}
+static bool saveTexts() {                       // only the lists the user has changed
+    std::wstring s; for (int k = 0; k < TALKS; k++) if (sim.texts[k] != standardTexts(k)) s += std::wstring(L"[") + talkName[k] + L"]\r\n" + join(sim.texts[k]) + L"\r\n";
+    if (s.empty()) return DeleteFileW(textFile().c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND;
+    s = L"\xFEFF" + s; int n = WideCharToMultiByte(CP_UTF8, 0, s.data(), (int)s.size(), 0, 0, 0, 0); std::string o(n, 0); WideCharToMultiByte(CP_UTF8, 0, s.data(), (int)s.size(), &o[0], n, 0, 0);
+    FILE* f = _wfopen(textFile().c_str(), L"wb"); if (!f) return false; bool ok = fwrite(o.data(), 1, o.size(), f) == o.size(); return fclose(f) == 0 && ok;
+}
+
+// ---- the window where they are edited ----
+enum { D_LIST = 10, D_EDIT, D_TRY, D_RESET };
+static int dlgK; static HFONT dlgFont;
+static void dlgStore() { HWND e = GetDlgItem(dlg, D_EDIT); int n = GetWindowTextLengthW(e); std::wstring s(n + 1, 0); GetWindowTextW(e, &s[0], n + 1); s.resize(n); Texts t = split(s); sim.texts[dlgK] = t.empty() ? standardTexts(dlgK) : t; sim.lastText[dlgK] = -1; }
+static void dlgShow() { SetDlgItemTextW(dlg, D_EDIT, join(sim.texts[dlgK]).c_str()); }
+static void pause(bool on);
+static LRESULT CALLBACK dlgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_CTLCOLORSTATIC) { SetBkMode((HDC)w, TRANSPARENT); return (LRESULT)GetSysColorBrush(COLOR_WINDOW); }
+    if (m == WM_CLOSE) { loadTexts(); DestroyWindow(h); return 0; }                                           // cancelled: back to what was saved
+    if (m == WM_DESTROY) { dlg = 0; if (dlgFont) DeleteObject(dlgFont); dlgFont = 0; return 0; }
+    if (m == WM_COMMAND) switch (LOWORD(w)) {
+        case D_LIST: if (HIWORD(w) == CBN_SELCHANGE) { dlgStore(); dlgK = (int)SendDlgItemMessageW(h, D_LIST, CB_GETCURSEL, 0, 0); dlgShow(); } return 0;
+        case D_TRY: dlgStore(); if (paused) pause(false); sim.ask((St)(BALLOONS + dlgK)); return 0;
+        case D_RESET: SetDlgItemTextW(h, D_EDIT, join(standardTexts(dlgK)).c_str()); return 0;
+        case IDOK: dlgStore(); if (saveTexts()) DestroyWindow(h); else MessageBoxW(h, L"Fikk ikke lagret tekstene.", L"Strekmann", MB_ICONWARNING); return 0;
+        case IDCANCEL: SendMessageW(h, WM_CLOSE, 0, 0); return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static void editTexts() {
+    if (dlg) { SetForegroundWindow(dlg); return; }
+    POINT c; GetCursorPos(&c); HMONITOR mo = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST); MONITORINFO mi{sizeof mi}; GetMonitorInfoW(mo, &mi);
+    typedef HRESULT (WINAPI *F)(HMONITOR, int, UINT*, UINT*); F gd = (F)(void*)GetProcAddress(LoadLibraryW(L"shcore.dll"), "GetDpiForMonitor"); UINT dx = 96, dy = 96; if (gd) gd(mo, 0, &dx, &dy);
+    auto z = [&](int v) { return MulDiv(v, dx, 96); }; RECT r{0, 0, z(440), z(376)}; DWORD st = WS_POPUP | WS_CAPTION | WS_SYSMENU; AdjustWindowRectEx(&r, st, FALSE, 0); int W = r.right - r.left, HH = r.bottom - r.top;
+    dlg = CreateWindowExW(0, L"StrekmannTekster", L"Rediger snakkebobler", st, (mi.rcWork.left + mi.rcWork.right - W) / 2, (mi.rcWork.top + mi.rcWork.bottom - HH) / 2, W, HH, 0, 0, hi, 0); if (!dlg) return;
+    dlgFont = CreateFontW(-z(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"); dlgK = 0;
+    auto add = [&](const wchar_t* cl, const wchar_t* t, DWORD s, int x, int y, int w, int h, int id, DWORD ex = 0) { HWND k = CreateWindowExW(ex, cl, t, WS_CHILD | WS_VISIBLE | s, z(x), z(y), z(w), z(h), dlg, (HMENU)(INT_PTR)id, hi, 0); SendMessageW(k, WM_SETFONT, (WPARAM)dlgFont, 0); return k; };
+    add(L"STATIC", L"Hva sier han når han gjør dette?", 0, 16, 14, 408, 22, 0);
+    HWND li = add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, 16, 40, 408, 240, D_LIST); for (auto n : talkName) SendMessageW(li, CB_ADDSTRING, 0, (LPARAM)n); SendMessageW(li, CB_SETCURSEL, 0, 0);
+    add(L"STATIC", L"Skriv én tekst per linje. Han velger en tilfeldig hver gang. Er feltet tomt, brukes standardtekstene.", 0, 16, 78, 408, 42, 0);
+    HWND ed = add(L"EDIT", L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP, 16, 124, 408, 160, D_EDIT, WS_EX_CLIENTEDGE); SendMessageW(ed, EM_SETLIMITTEXT, 5000, 0);
+    add(L"BUTTON", L"Prøv nå", WS_TABSTOP, 16, 294, 100, 30, D_TRY); add(L"BUTTON", L"Tilbakestill til standard", WS_TABSTOP, 124, 294, 190, 30, D_RESET);
+    add(L"BUTTON", L"Lagre", WS_TABSTOP | BS_DEFPUSHBUTTON, 216, 334, 100, 30, IDOK); add(L"BUTTON", L"Avbryt", WS_TABSTOP, 324, 334, 100, 30, IDCANCEL);
+    dlgShow(); ShowWindow(dlg, SW_SHOW); SetForegroundWindow(dlg); SetFocus(ed);
+}
+
 static void tick() {
     LARGE_INTEGER n; QueryPerformanceCounter(&n); double dt = double(n.QuadPart - prevT.QuadPart) / freq.QuadPart; prevT = n;
     if (dt > .5) dt = .016;                        // back from sleep mode
     enumAge += dt; topAge += dt;
-    bool busy = sim.gr == AIR || sim.st == WALK || sim.st == CLIMB || sim.st == LADDER || sim.st == CHASE || sim.st == RUN;
+    bool busy = sim.gr == AIR || sim.st == WALK || sim.st == CLIMB || sim.st == LADDER || sim.st == CHASE || sim.rides(sim.st);
     if (enumAge > (busy ? .03 : .1)) { scan(); enumAge = 0; }
     else if (sim.win) {                            // the window he is on is followed every frame
         HWND h = (HWND)sim.win; for (size_t i = 0; i < world.wins.size(); i++) if (world.wins[i].id == sim.win) {
@@ -275,6 +369,7 @@ static void tick() {
 #endif
     bool show = !fullscreenHere();
     if (show != shown) { shown = show; ShowWindow(hwnd, show ? SW_SHOWNOACTIVATE : SW_HIDE); }
+    drawBubble();
     if (shown) { draw(); if (topAge > 1) { topAge = 0; SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
     bool calm = (sim.st == SIT || sim.st == STAND) && sim.t > 1 && sim.wv < 5;
     SetTimer(hwnd, 1, sim.st == SLEEP && sim.wv < 5 ? 60 : calm ? 30 : 15, 0);
@@ -286,7 +381,7 @@ static void tray(DWORD op) {
 }
 static void pause(bool on) {
     paused = on; tray(NIM_MODIFY);
-    if (on) { KillTimer(hwnd, 1); ShowWindow(hwnd, SW_HIDE); shown = false; }
+    if (on) { KillTimer(hwnd, 1); ShowWindow(hwnd, SW_HIDE); shown = false; drawBubble(); }
     else { QueryPerformanceCounter(&prevT); enumAge = 9; sim.haveMouse = false; SetTimer(hwnd, 1, 15, 0); }
 }
 static void menu() {
@@ -307,7 +402,7 @@ static void menu() {
     AppendMenuW(m, MF_POPUP, (UINT_PTR)ma, L"Gjør noe nå");
     AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, L"Pause (gjem ham)"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     AppendMenuW(m, MF_POPUP, (UINT_PTR)mc, L"Farge"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ms, L"Størrelse"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, L"Hvor aktiv han er"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mf, L"Hvor lett han faller");
-    AppendMenuW(m, sim.catchMouse ? MF_CHECKED : 0, C_CATCH, L"Prøver å fange musa"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
+    AppendMenuW(m, sim.catchMouse ? MF_CHECKED : 0, C_CATCH, L"Prøver å fange musa"); AppendMenuW(m, 0, C_TEXTS, L"Rediger snakkebobler…"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     AppendMenuW(m, autoOn() ? MF_CHECKED : 0, C_AUTO, L"Start med Windows"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mt, L"Hurtigtast for å finne på noe"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mk, L"Hurtigtast for å avslutte");
     AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_GRAYED, 0, L"Versjon " VER_TEXT); AppendMenuW(m, asking || fetching ? MF_GRAYED : 0, C_CHECK, L"Se etter ny versjon"); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
     POINT p; GetCursorPos(&p); SetForegroundWindow(owner); TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, owner, 0); PostMessageW(owner, WM_NULL, 0, 0); DestroyMenu(m);
@@ -316,6 +411,7 @@ static void command(int c) {
     if (c == C_QUIT) { DestroyWindow(hwnd); return; }
     if (c == C_PAUSE) { pause(!paused); return; }
     if (c == C_UPDATE) { startUpdate(); return; }
+    if (c == C_TEXTS) { editTexts(); return; }
     if (c == C_CHECK) { askVersion(); return; }
     if (c == C_AUTO) { setAuto(!autoOn()); return; }
     if (c == C_ANY) { if (paused) pause(false); sim.askAny(); return; }
@@ -345,7 +441,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_COMMAND: command(LOWORD(w)); return 0;
     case WM_HOTKEY: if (w == HK_ACT) command(C_ANY); else DestroyWindow(h); return 0;
     case WM_NCHITTEST: return HTTRANSPARENT;
-    case WM_DESTROY: if (h == hwnd) { quitting = true; KillTimer(h, 1); EndMenu(); tray(NIM_DELETE); PostQuitMessage(0); } return 0;
+    case WM_DESTROY: if (h == hwnd) { if (bub) DestroyWindow(bub); if (dlg) DestroyWindow(dlg); quitting = true; KillTimer(h, 1); EndMenu(); tray(NIM_DELETE); PostQuitMessage(0); } return 0;
     case WM_ENDSESSION: if (w && h == owner) tray(NIM_DELETE); return 0;
     }
     return DefWindowProcW(h, m, w, l);
@@ -354,18 +450,20 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
     hi = h; mutex = CreateMutexW(0, FALSE, MUTEX);
     if (GetLastError() == ERROR_ALREADY_EXISTS) { MessageBoxW(0, L"Strekmann kjører allerede. Du finner ikonet ved klokka, kanskje bak den lille pilen (^).", L"Strekmann", MB_ICONINFORMATION); return 0; }
     GdiplusStartupInput gi; ULONG_PTR gt; GdiplusStartup(&gt, &gi, 0);
-    load(); if (autoOn()) setAuto(true);           // follows along if the file has been moved
+    load(); loadTexts(); if (autoOn()) setAuto(true);           // follows along if the file has been moved
     icon = (HICON)LoadImageW(h, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
     taskbarMsg = RegisterWindowMessageW(L"TaskbarCreated");
     WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = h; c.lpszClassName = L"StrekmannVindu"; c.hCursor = LoadCursor(0, IDC_ARROW); c.hIcon = icon; RegisterClassW(&c);
     c.lpszClassName = L"StrekmannMeny"; RegisterClassW(&c);
+    c.lpszClassName = L"StrekmannTekster"; c.lpfnWndProc = dlgProc; c.hbrBackground = GetSysColorBrush(COLOR_WINDOW); RegisterClassW(&c);
     owner = CreateWindowExW(0, L"StrekmannMeny", L"Strekmann", WS_POPUP, 0, 0, 0, 0, 0, 0, h, 0);
     hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"StrekmannVindu", L"Strekmann", WS_POPUP, 0, 0, 10, 10, 0, 0, h, 0);
+    bub = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"StrekmannMeny", L"", WS_POPUP, 0, 0, 10, 10, 0, 0, h, 0);
     QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&prevT);
     scan(); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     sim.H = size_; sim.x = wa.left + (wa.right - wa.left) * sim.rnd(.2, .8); sim.y = wa.top + 10; sim.fall("start");
     tray(NIM_ADD); setKey(); draw(); ShowWindow(hwnd, SW_SHOWNOACTIVATE); SetTimer(hwnd, 1, 15, 0);
     checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0);
-    MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
+    MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { if (dlg && IsDialogMessageW(dlg, &m)) continue; TranslateMessage(&m); DispatchMessageW(&m); }
     GdiplusShutdown(gt); return 0;
 }
