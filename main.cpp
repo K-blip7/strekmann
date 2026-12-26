@@ -446,7 +446,7 @@ static void command(int c) {
     if (c == C_ANY) { if (paused) pause(false); sim.askAny(); return; }
     if (c >= C_ACT && c < C_ACT + ACTS) { if (paused) pause(false); sim.ask(acts[c - C_ACT].s, acts[c - C_ACT].v); return; }
     if (c == C_AUTOUPD) autoUpd = !autoUpd;
-    else if (c == C_CATCH) sim.catchMouse = !sim.catchMouse;
+    else if (c == C_CATCH) sim.setCatch(!sim.catchMouse);
     else if (c == C_CUSTOM) {
         static COLORREF cust[16]; CHOOSECOLORW cc{}; cc.lStructSize = sizeof cc; cc.hwndOwner = owner; cc.rgbResult = color; cc.lpCustColors = cust; cc.Flags = CC_FULLOPEN | CC_RGBINIT;
         if (ChooseColorW(&cc)) color = cc.rgbResult; if (quitting) return;

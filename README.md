@@ -42,7 +42,7 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Farge og Størrelse | ni farger eller din egen, og fire størrelser |
 | Hvor aktiv han er | rolig, normal, aktiv eller veldig aktiv |
 | Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
-| Prøver å fange musa | slår musejakten av eller på |
+| Prøver å fange musa | på: han løper etter musa når den er lavt nok til at han kan nå den, og henger seg fast. Av: han bare vinker |
 | Rediger snakkebobler | hva han sier. Du kan skrive flere tekster til hver bevegelse, og han velger en tilfeldig |
 | Start med Windows | starter ham sammen med PC-en |
 | Oppdater automatisk | installerer nye versjoner av seg selv når han starter. Er av fra start |

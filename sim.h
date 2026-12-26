@@ -64,7 +64,8 @@ struct Sim {
     double mx = -1e6, my = -1e6, mvx = 0, mvy = 0; bool haveMouse = false;
     double coolMouse = 5, coolKnock = 0, swing = 0, swingV = 0;
     double fallSpeedLimit = 1200;            // px/s of the window (scaled by H/72)
-    bool catchMouse = true;
+    bool catchMouse = true;                  // on: he runs after it from far away; off: he only waves when it is close
+    void setCatch(bool on) { catchMouse = on; if (on) coolMouse = 0; }
     double idle = 0, sleepAfter = 180, roamAfter = 20;
     double bored = 10, boredBusy = 10, boredAlone = 8;  // seconds since he last played; limits while the PC is in use / left alone
     double rest = .35, drive = .7;           // how long he sits still between things, and how often he gets up again
@@ -366,9 +367,9 @@ struct Sim {
         // notices the mouse
         if ((gr == TOP || gr == FLOOR) && (st == SIT || st == STAND || (st == WALK && plan == 0)) && coolMouse <= 0 && idle < 4 && ms < 500 * k) {
             double dx = mx - x, up = y - my;
-            if (std::fabs(dx) < 4 * H && up > -.1 * H && up < 3 * H) {
+            if (std::fabs(dx) < (catchMouse ? 14 : 4) * H && up > -.1 * H && up < (catchMouse ? 4.5 : 3) * H) {
                 if (std::fabs(dx) > 3) face = dx > 0 ? 1 : -1;
-                if (catchMouse && rnd() < .6) go(CHASE); else go(WAVE, 1.8);
+                if (catchMouse) go(CHASE); else go(WAVE, 1.8);
                 coolMouse = rnd(12, 30);
             }
         }
@@ -420,7 +421,7 @@ struct Sim {
             double goal = std::clamp(mx, a + .2 * H, std::max(a + .2 * H, b - .2 * H)), d = goal - x;
             if (std::fabs(d) > 3) { face = d > 0 ? 1 : -1; x += (d > 0 ? 1 : -1) * std::min(std::fabs(d), 5 * H * pdt); phase += pdt * 17; }
             double up = y - my;
-            if (t > 4 || up > 3.6 * H || up < -.4 * H || !catchMouse) { go(STAND, 1); break; }
+            if (t > 6 || up > 5 * H || up < -.4 * H || !catchMouse) { go(STAND, 1); break; }
             if (std::fabs(mx - x) < .3 * H) {
                 if (up < (REACH + .15) * H) grab();
                 else {
