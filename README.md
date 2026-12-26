@@ -22,7 +22,7 @@ Får han være i fred en stund, finner han på noe selv:
 - løper, hopper og slår salto
 - hopper tau
 - synger (uten lyd)
-- danser disco, twist, cancan, robot og halling
+- danser disco, twist, cancan, robot, halling og macarena
 - steker pannekaker
 - kaster papirfly
 - tar en lur

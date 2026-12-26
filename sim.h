@@ -36,7 +36,7 @@ struct Figure { std::vector<Line> lines; double hx, hy, hr; std::vector<Prop> pr
 static const double PI = 3.14159265358979;
 static const double REACH = 1.1;            // hands above feet with the arms stretched up
 static const double UP = 1.75, DOWN = 1.15; // how far the picture reaches above and below his feet
-static const int DANCES = 5;                // disco, twist, can-can, robot, halling
+static const int DANCES = 6;                // disco, twist, can-can, robot, halling, macarena
 
 struct Sim {
     double H = 72, x = 200, y = 0, vx = 0, vy = 0;
@@ -207,7 +207,7 @@ struct Sim {
         case HOP: go(s, .8 * 9); break;
         case ROPE: go(s, .62 * 18); break;
         case SING: go(s, rnd(8, 13)); break;
-        case DANCE: do var = (int)(rnd() * DANCES) % DANCES; while (var == lastDance); lastDance = var; go(s, 9.6); break;
+        case DANCE: do var = (int)(rnd() * DANCES) % DANCES; while (var == lastDance); lastDance = var; go(s, var == 5 ? 12.8 : 9.6); break;   // macarena: two whole rounds
         case COOK: go(s, 13); break;
         case PLANE: var = face > 0 ? 1 : -1; go(s, 4.4 * 3); break;
         default: go(SLEEP, rnd(12, 25)); break;   // a nap
@@ -467,6 +467,15 @@ struct Sim {
             } else if (var == 3) {           // robot
                 rate = 45; static const double A[4][4] = {{1.57,1.57,-.2,0},{1.57,-1.57,-1.57,-1.57},{.2,0,-1.57,1.57},{2.6,-1.0,.5,1.57}};
                 int n = beat % 4; face = beat / 4 % 2 ? -1 : 1; set({0,.44,1,0,n == 2 ? .2 : 0, n & 1 ? .5 : .1,n & 1 ? .8 : 0,-.1,0, A[n][0],A[n][1],A[n][2],A[n][3]});
+            } else if (var == 5) {           // macarena, 16 beats: one arm at a time, then the hips and a jump round
+                rate = 20; double m = t / .4; int n = (int)m % 16, turnNo = (int)m / 16; double u = m - (int)m, dip = .5 - .5 * std::cos(2 * PI * m);
+                //                       rest       forward   palms up  shoulder  head      hip       behind
+                static const double A[7][2] = {{-.1,.15},{1.5,.05},{1.85,.3},{1.0,2.5},{2.5,1.6},{-.35,1.3},{-.9,.6}};
+                auto arm = [&](int k) { return A[std::clamp((n - k + 2) / 2, 0, 6)]; };
+                const double *a0 = arm(0), *a1 = arm(1); double wig = n >= 12 && n < 15 ? std::sin(2 * PI * m) : 0;
+                bool jump = n == 15; if (jump) up = .22 * 4 * u * (1 - u);
+                face = (turnNo + (jump && u > .4)) % 2 ? -1 : 1;
+                set({0,.44,1,0,.3*wig, .14+.12*dip+.35*std::fabs(wig),.08+.25*dip+.6*std::fabs(wig),-.14+.12*dip+.2*wig,.08+.25*dip+.3*std::fabs(wig), a0[0],a0[1],a1[0],a1[1]});
             } else {                         // halling: kicks close to the floor, then a leap with a turn
                 double z = std::fmod(t, 3.2); rate = 26;
                 if (z < 2) { up = .05 * hb; double lo = 1.35; if (odd) set({0,.17,0,0,-.05, 1.45,.1,lo,2.35, .9,1.4,1.1,1.2}); else set({0,.17,0,0,-.05, lo,2.35,1.45,.1, .9,1.4,1.1,1.2}); }
