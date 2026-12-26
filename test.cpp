@@ -53,6 +53,13 @@ int main() {
             Figure f = s.figure(); double U = s.canvasUp(), B = s.canvasHeight() - U, X = s.canvasHalf() * s.H; for (auto& q : f.props) for (auto& k : q.p) if (-k.y > U - 3 || k.y > B - 3 || std::fabs(k.x) > X - 3) in = false; if (-f.hy + f.hr > U - 3) in = false; }
         if (!move && (!used || s.gr != TOP || s.win != 1)) up = false; }
       CHECK(up, "stige: kommer opp paa hoeye vinduer fra begge sider, uten rykk"); CHECK(in, "hele stigen er med i bildet"); CHECK(slip, "stigen sklir naar vinduet flyttes"); }
+    // from window to window: near enough, just short, too far
+    { const char* want[] = {"lander", "tar kanten", "faller"}; for (int k = 0; k < 3; k++) for (int dir : {1, -1}) { double gap = (k == 0 ? 3.5 : k == 1 ? 5.2 : 7.5) * 72; int good = 0;
+        for (int r = 0; r < 20; r++) { World w = base(); Rc a{700,500,1000,900}, b = dir > 0 ? Rc{1000 + gap,500,1300 + gap,900} : Rc{400 - gap,500,700 - gap,900}; w.wins = {{1,a},{2,b}}; if (b.l < 0) { w.mons.push_back({{-1920,0,0,1080},{-1920,0,0,1032}}); }
+            Sim s = on(w, 1, 850); s.rng.seed(r); auto sg = s.segs(w); bool ok = false; for (int i = 0; i < 300 && !ok; i++) ok = s.planHop(w, sg, 700, 1000) && s.planId == 2;
+            bool fell = false, caught = false; for (int i = 0; i < 60 * 12 && !(s.gr == TOP && s.win == 2) && !(fell && s.gr == FLOOR); i++) { s.coolMouse = 9; s.step(D, w, -9999, -9999, 0); fell |= s.reason == "too-far"; caught |= s.reason == "caught-edge"; }
+            if (ok && (k == 0 ? s.win == 2 && !caught && !fell : k == 1 ? s.win == 2 && caught : fell && s.gr == FLOOR)) good++; }
+        CHECK(good == 20, "hopper til nabovindu mot %s, avstand %.1f kroppslengder: %s (%d/20)", dir > 0 ? "hoeyre" : "venstre", gap / 72, want[k], good); } }
     // long random run, two screens of different height, windows moving about
     std::map<std::string,int> seen; std::map<std::string,int> why; bool sane = true;
     for (int seed = 0; seed < 20; seed++) {

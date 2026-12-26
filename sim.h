@@ -44,7 +44,8 @@ struct Sim {
     St st = FALL; Gr gr = AIR; intptr_t win = 0; Rc last{0,0,0,0}; int side = 0;
     double t = 0, dur = 0, phase = 0, wv = 0, wvx = 0, clock = 0;
     double tx = 0; int plan = 0; intptr_t planId = 0; int planSide = 0; double jx = 0, jy = 0;
-    intptr_t ignore = 0; double ignoreT = 0; intptr_t target = 0; double targetY = 0; bool grabbing = false;
+    intptr_t ignore = 0; double ignoreT = 0; intptr_t target = 0; double targetY = 0; bool grabbing = false, tooFar = false;
+    intptr_t missed = 0; double missedT = 0;  // a window he could not reach: he leaves it alone for a while
     double mx = -1e6, my = -1e6, mvx = 0, mvy = 0; bool haveMouse = false;
     double coolMouse = 5, coolKnock = 0, swing = 0, swingV = 0;
     double fallSpeedLimit = 1200;            // px/s of the window (scaled by H/72)
@@ -141,16 +142,18 @@ struct Sim {
         y = ny; vx = vy = 0; attach(w, g, id); target = 0; ignore = 0; grabbing = false;
         if (wasFall && sp > 11 * H) go(SPLAT, rnd(1.2, 2.2)); else go(CROUCH, .22);
     }
+    static constexpr double LEAP = 9;        // fastest he can throw himself sideways (H per second): about five body lengths on the level
     void jumpTo(double nx, double ny, intptr_t id) {
-        double g = grav(), up = std::max(.7 * H, y - ny + .5 * H);
+        double g = grav(), up = std::max({.7 * H, y - ny + .5 * H, std::min(1.4 * H, .3 * std::fabs(nx - x))});
         vy = -std::sqrt(2 * g * up);
         double T = -vy / g + std::sqrt(2 * std::max(0.0, up + ny - y) / g);
-        vx = (nx - x) / T; if (std::fabs(vx) > 5) face = vx > 0 ? 1 : -1;
+        vx = (nx - x) / T; tooFar = std::fabs(vx) > LEAP * H; vx = std::clamp(vx, -LEAP * H, LEAP * H); if (std::fabs(vx) > 5) face = vx > 0 ? 1 : -1;
         ignore = (gr == TOP) ? win : 0; if (ignore == id) ignore = 0;
         ignoreT = 9; target = id; targetY = ny; grabbing = false;
         gr = AIR; win = 0; plan = 0; go(JUMP);
     }
     double grav() const { return 34 * H; }
+    bool runUp() const { return plan == 2 && planId && std::fabs(jx - tx) > 2 * H; }   // a long jump needs speed
     void walkTo(double nx) { tx = nx; go(WALK); }
 
     static constexpr double LEAN = .4;
@@ -184,11 +187,12 @@ struct Sim {
         struct C { intptr_t id; double fx, nx, ny; }; std::vector<C> c;
         for (auto& s : sg) {
             if (gr == TOP && s.id == win) continue;
-            if (y - s.y > 4 * H) continue;
+            if (y - s.y > 4 * H || (s.id == missed && missedT > 0)) continue;
             double lo = s.l + .3 * H, hi = s.r - .3 * H; if (hi < lo) lo = hi = (s.l + s.r) / 2;
             double from = std::clamp(std::clamp(x, lo, hi), a + .2 * H, b - .2 * H);
             double nx = std::clamp(from + rnd(-1.5, 1.5) * H, lo, hi);
-            if (std::fabs(nx - from) < 6 * H) c.push_back({s.id, from, nx, s.y});
+            if (std::fabs(nx - from) > 2.5 * H && rnd() < .5) continue;      // thinks twice about the long ones
+            if (std::fabs(nx - from) < (gr == TOP ? 9 : 4) * H) c.push_back({s.id, from, nx, s.y});
         }
         if (gr == TOP && (c.empty() || rnd() < .15)) {
             double from = (x - a < b - x) ? a + .25 * H : b - .25 * H, d = (x - a < b - x) ? -1 : 1;
@@ -257,8 +261,9 @@ struct Sim {
         if (r < act) {
             double q = rnd();
             if (gr == FLOOR && !roam) q = rnd(0, .6);
-            if (q < .35 && planClimb(w, sg, a, b)) return;
-            if (q < .6 && planHop(w, sg, a, b)) return;
+            bool top = gr == TOP;                            // from a window he would rather jump to the next one
+            if (q < (top ? .2 : .35) && planClimb(w, sg, a, b)) return;
+            if (q < (top ? .75 : .6) && planHop(w, sg, a, b)) return;
             if (q > .95) { go(WAVE, 1.6); return; }
             double lo = a + .4 * H, hi = b - .4 * H;
             if (hi > lo) { walkTo(std::clamp(x + (rnd() < .5 ? -1 : 1) * rnd(1.5, 9) * H, lo, hi)); return; }
@@ -272,7 +277,7 @@ struct Sim {
         if (w.mons.empty() || dt <= 0) return;
         double pdt = std::min(dt, .04), k = H / 72;
         clock += dt; t += dt; idle = idleSec; bored += dt;
-        coolMouse -= dt; coolKnock -= dt; ignoreT -= dt; if (ignoreT <= 0) ignore = 0;
+        coolMouse -= dt; coolKnock -= dt; ignoreT -= dt; missedT -= dt; if (ignoreT <= 0) ignore = 0;
         if (haveMouse) {
             double f = std::min(1.0, dt / .05);
             mvx += ((cx - mx) / dt - mvx) * f; mvy += ((cy - my) / dt - mvy) * f;
@@ -339,12 +344,12 @@ struct Sim {
             if (dur > 0 ? t > dur : idle < 1.5 && t > 1) go(CROUCH, .4);
             break;
         case WALK: {
-            double sp = 1.9 * H, d = tx - x;
+            double sp = (runUp() ? 4.5 : 1.9) * H, d = tx - x;
             if (std::fabs(d) > 2) face = d > 0 ? 1 : -1;
-            double s = std::min(std::fabs(d), sp * pdt); x += s * (d > 0 ? 1 : -1); phase += pdt * 9;
+            double s = std::min(std::fabs(d), sp * pdt); x += s * (d > 0 ? 1 : -1); phase += pdt * (runUp() ? 15 : 9);
             double a, b;
             if (!span(w, a, b)) { fall("no-room"); break; }
-            if (plan != 3 && rnd() < pdt / 45) { go(STUMBLE, .45); break; }
+            if (plan != 3 && !runUp() && rnd() < pdt / 45) { go(STUMBLE, .45); break; }
             if (std::fabs(tx - x) < 1.5) arrive(w);
             break; }
         case STUMBLE:
@@ -443,6 +448,11 @@ struct Sim {
         }
         if (grabbing && std::hypot(mx - x, my - (y - REACH * H)) < .35 * H) { grab(); return; }
         if (vy <= 0) return;
+        if (st == JUMP && tooFar && y > targetY) {            // did not make it: catches the edge if he is close enough
+            const Win* q = find(w, target); double sd = vx > 0 ? -1 : 1, px = q ? (sd < 0 ? q->r.l - .13 * H : q->r.r + .13 * H) : 0;
+            if (q && std::fabs(q->r.t - targetY) < 4 && std::fabs(px - x) < .3 * H && y < q->r.t + 1.2 * H && y < q->r.b) { x = px; vx = vy = 0; side = (int)sd; attach(w, SIDE, target); target = 0; ignore = 0; reason = "caught-edge"; go(CLIMB); return; }
+            if (!q || y > targetY + 1.2 * H) { reason = "too-far"; falls++; missed = target; missedT = rnd(90, 180); target = 0; go(FALL); }
+        }
         for (auto& s : segs(w)) {
             if (s.id == ignore || py > s.y + 1 || y < s.y || x < s.l || x > s.r) continue;
             if (st == JUMP && target && s.id != target && y < targetY + .1 * H) continue;
@@ -482,7 +492,8 @@ struct Sim {
             if (gr == TOP) set({0,.04,0,0, -.12+.03*std::sin(T*1.3), 1.42,1.35+.3*std::sin(T*2.6),1.36,1.3-.3*std::sin(T*2.6), -.55,.1,-.45,.1});
             else set({0,.05,0,0, -.25, 1.5,.02,1.9,1.35, -.75,.1,-.6,.1});
             break;
-        case WALK: rate = 30; set({0,.44,1,0,.06, .5*s,.15+.75*std::max(0.0,c), -.5*s,.15+.75*std::max(0.0,-c), -.5*s,.35, .5*s,.35}); break;
+        case WALK: if (runUp()) { rate = 35; set({0,.44,1,0,.22, .9*s,.35+1.3*std::max(0.0,c), -.9*s,.35+1.3*std::max(0.0,-c), -1.0*s,1.4, 1.0*s,1.4}); break; }
+            rate = 30; set({0,.44,1,0,.06, .5*s,.15+.75*std::max(0.0,c), -.5*s,.15+.75*std::max(0.0,-c), -.5*s,.35, .5*s,.35}); break;
         case CHASE: rate = 35; set({0,.44,1,0,.25, .85*s,.3+1.2*std::max(0.0,c), -.85*s,.3+1.2*std::max(0.0,-c), 1.9+.2*s,.3, 1.6-.2*s,.4}); break;
         case CLIMB: rate = 25; set({0,.36,0,0,.12, 1.0+.45*s,1.5, 1.0-.45*s,1.5, 2.5-.4*s,.35, 2.5+.4*s,.35}); break;
         case LADDER:

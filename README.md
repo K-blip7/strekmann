@@ -1,6 +1,6 @@
 # Strekmann
 
-En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskantene og oppgavelinja, klatrer opp på vinduer (med stige hvis de er for høyt oppe), hopper mellom dem, prøver å fange musa og faller av hvis du flytter vinduet hans for fort.
+En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskantene og oppgavelinja, klatrer opp på vinduer (med stige hvis de er for høyt oppe), hopper mellom dem (men er det for langt, faller han), prøver å fange musa og faller av hvis du flytter vinduet hans for fort.
 
 ![24 av tingene Strekmann gjør](bilder/aktiviteter.png)
 
