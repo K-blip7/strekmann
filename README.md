@@ -44,6 +44,12 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 
 Musklikk går rett gjennom ham, så han er aldri i veien for det du skal trykke på.
 
+## Oppdatere
+
+Versjonsnummeret står nederst i menyen. Finnes det en nyere versjon, står det **★ Oppdater** øverst. Ett klikk laster den ned, bytter ut programmet og starter Strekmann på nytt. Innstillingene beholdes. Versjon 1.2 og eldre må byttes ut for hånd én gang.
+
+For å se etter nye versjoner henter programmet filen `version.h` herfra omtrent én gang i døgnet. Det sender ingen opplysninger om deg, og det installerer aldri noe uten at du velger det.
+
 ## Fjerne ham
 
 Slå av **Start med Windows**, velg **Avslutt** og slett `Strekmann.exe`. Innstillingene ligger i mappen `%APPDATA%\Strekmann`, som også kan slettes.
@@ -68,5 +74,6 @@ g++ -std=c++17 -O2 test.cpp -o test && ./test
 | `Strekmann.exe` | ferdig program, bygget fra denne koden |
 | `sim.h` | bevegelse, oppførsel og kroppsstillinger |
 | `main.cpp` | vinduer, tegning, meny og innstillinger |
+| `version.h` | versjonsnummeret |
 | `test.cpp` | tester |
 | `helper.cpp` | testvindu til utvikling |

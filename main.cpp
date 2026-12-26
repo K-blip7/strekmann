@@ -8,12 +8,14 @@
 #include <dwmapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
+#include <winhttp.h>
 #include <string>
 #include "sim.h"
+#include "version.h"
 using namespace Gdiplus;
 
-enum { M_TRAY = WM_APP + 1, HK = 1,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_ABOUT, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500 };
+enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1,
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500 };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
@@ -49,6 +51,93 @@ static void setAuto(bool on) {
 static void setKey() {
     UnregisterHotKey(hwnd, HK);
     hotkeyOk = !key_ || RegisterHotKey(hwnd, HK, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, key_);
+}
+
+// ---- newer version? version.h is read from GitHub once a day; the program itself is fetched only when the user asks ----
+static const wchar_t* PAGE = L"https://github.com/K-blip7/strekmann#last-ned";
+static const wchar_t* MUTEX = L"Local\\StrekmannEnkel";
+static int newest; static ULONGLONG checked;    // major * 1000 + minor; time of the last answer
+static bool fetching; static HANDLE mutex;
+static int verNum(const char* s) {              // the first "major.minor" in quotes, 0 if there is none
+    int a, b; for (; (s = strchr(s, '"')); s++) if (sscanf(s, "\"%3d.%3d\"", &a, &b) == 2 && a >= 0 && b >= 0) return a * 1000 + b;
+    return 0;
+}
+static std::wstring verText(int v) { return std::to_wstring(v / 1000) + L"." + std::to_wstring(v % 1000); }
+static std::wstring self(const wchar_t* add = L"") { wchar_t p[MAX_PATH]; GetModuleFileNameW(0, p, MAX_PATH); return std::wstring(p) + add; }
+
+// a whole file from the repository; empty if anything went wrong or it is larger than max
+static std::string fetch(const wchar_t* path, size_t max) {
+    const wchar_t* host = L"raw.githubusercontent.com"; INTERNET_PORT port = INTERNET_DEFAULT_HTTPS_PORT; DWORD flags = WINHTTP_FLAG_SECURE;
+#ifdef STREK_TEST
+    if (_wgetenv(L"STREK_PORT")) { host = L"127.0.0.1"; port = (INTERNET_PORT)_wtoi(_wgetenv(L"STREK_PORT")); flags = 0; }
+#endif
+    std::string out; bool ok = false; DWORD code = 0, size = 0, n = sizeof(DWORD);
+    HINTERNET s = WinHttpOpen(L"Strekmann", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!s) s = WinHttpOpen(L"Strekmann", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (s) WinHttpSetTimeouts(s, 10000, 10000, 10000, 15000);
+    HINTERNET c = s ? WinHttpConnect(s, host, port, 0) : 0;
+    HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", path, 0, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags) : 0;
+    if (r && WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) && WinHttpReceiveResponse(r, 0)
+        && WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &n, WINHTTP_NO_HEADER_INDEX) && code == 200) {
+        n = sizeof size; if (!WinHttpQueryHeaders(r, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &size, &n, WINHTTP_NO_HEADER_INDEX)) size = 0;
+        char buf[16384]; DWORD got = 0;
+        while ((ok = WinHttpReadData(r, buf, sizeof buf, &got)) && got && out.size() + got <= max) out.append(buf, got);
+        ok = ok && !got && (!size || size == out.size());      // all of it, not a broken connection
+    }
+    if (r) WinHttpCloseHandle(r);
+    if (c) WinHttpCloseHandle(c);
+    if (s) WinHttpCloseHandle(s);
+    return ok ? out : std::string();
+}
+static DWORD WINAPI versionThread(LPVOID) {
+    for (int i = 0; i < 20 && !DeleteFileW(self(L".gammel").c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND; i++) Sleep(250);   // left by an update
+    if (int v = verNum(fetch(L"/K-blip7/strekmann/main/version.h", 4096).c_str())) PostMessageW(owner, M_VERSION, v, 0);
+    return 0;
+}
+static void checkVersion() {                    // called every hour, asks once a day (sooner if there was no answer)
+    if (checked && GetTickCount64() - checked < 24ull * 3600 * 1000) return;
+    if (HANDLE t = CreateThread(0, 0, versionThread, 0, 0, 0)) CloseHandle(t);
+}
+static int fileVersion(const std::wstring& f) {
+    DWORD z = 0, n = GetFileVersionInfoSizeW(f.c_str(), &z); if (!n) return 0;
+    std::vector<char> b(n); VS_FIXEDFILEINFO* i = 0; UINT l = 0;
+    if (!GetFileVersionInfoW(f.c_str(), 0, n, b.data()) || !VerQueryValueW(b.data(), L"\\", (void**)&i, &l) || !i) return 0;
+    return HIWORD(i->dwFileVersionMS) * 1000 + LOWORD(i->dwFileVersionMS);
+}
+// puts the new program beside this one, and accepts it only if it is a program with the promised version
+static DWORD WINAPI programThread(LPVOID want) {
+    std::string d = fetch(L"/K-blip7/strekmann/main/Strekmann.exe", 30u << 20); std::wstring f = self(L".ny"); bool ok = false; DWORD n = 0;
+    if (d.size() > 1024 && d[0] == 'M' && d[1] == 'Z') {
+        HANDLE h = CreateFileW(f.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+        if (h != INVALID_HANDLE_VALUE) {
+            ok = WriteFile(h, d.data(), (DWORD)d.size(), &n, 0) && n == d.size(); CloseHandle(h);
+            ok = ok && fileVersion(f) == (int)(INT_PTR)want; if (!ok) DeleteFileW(f.c_str());
+        }
+    }
+    PostMessageW(owner, M_FETCHED, ok, 0); return 0;
+}
+static void startUpdate() {
+    if (fetching) return;
+    HANDLE t = CreateThread(0, 0, programThread, (LPVOID)(INT_PTR)newest, 0, 0); if (t) { fetching = true; CloseHandle(t); }
+}
+// swaps the files and starts the new one; everything is put back if a step fails
+static void finishUpdate(bool ok) {
+    std::wstring me = self(), old = me + L".gammel", fresh = me + L".ny"; fetching = false;
+    if (ok) {
+        if ((ok = MoveFileExW(me.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING))) {   // a running program may be renamed, not overwritten
+            if ((ok = MoveFileExW(fresh.c_str(), me.c_str(), 0))) {
+                CloseHandle(mutex); mutex = 0;                                         // lets the new one in
+                STARTUPINFOW si{}; si.cb = sizeof si; PROCESS_INFORMATION pi{}; std::wstring cmd = L"\"" + me + L"\"";
+                ok = CreateProcessW(me.c_str(), &cmd[0], 0, 0, FALSE, 0, 0, 0, &si, &pi);
+                if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); DestroyWindow(hwnd); return; }
+                mutex = CreateMutexW(0, FALSE, MUTEX); MoveFileExW(me.c_str(), fresh.c_str(), MOVEFILE_REPLACE_EXISTING);
+            }
+            MoveFileExW(old.c_str(), me.c_str(), 0);
+        }
+        DeleteFileW(fresh.c_str());
+    }
+    if (MessageBoxW(0, L"Strekmann fikk ikke oppdatert seg selv. Den gamle versjonen virker som før.\n\nVil du åpne nedlastingssiden i stedet?", L"Strekmann", MB_YESNO | MB_ICONINFORMATION) == IDYES)
+        ShellExecuteW(0, L"open", PAGE, 0, 0, SW_SHOWNORMAL);
 }
 
 static bool bounds(HWND h, Rc& o) {
@@ -184,16 +273,21 @@ static void menu() {
     for (int i = 0; i < 4; i++) AppendMenuW(ms, sizes[i].v == size_ ? MF_CHECKED : 0, C_SIZE + i, sizes[i].n);
     for (int i = 0; i < 3; i++) AppendMenuW(mf, limits[i].v == limit_ ? MF_CHECKED : 0, C_FALL + i, limits[i].n);
     for (int i = 0; i < 4; i++) AppendMenuW(mk, keys[i].v == key_ ? MF_CHECKED : 0, C_KEY + i, keys[i].n);
+    if (newest > verNum("\"" VER_TEXT "\"")) {
+        std::wstring n = fetching ? L"Laster ned versjon " + verText(newest) + L"…" : L"★ Oppdater til versjon " + verText(newest) + L" og start på nytt";
+        AppendMenuW(m, fetching ? MF_GRAYED : 0, C_UPDATE, n.c_str()); SetMenuDefaultItem(m, C_UPDATE, FALSE); AppendMenuW(m, MF_SEPARATOR, 0, 0);
+    }
     AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, L"Pause (gjem ham)"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     AppendMenuW(m, MF_POPUP, (UINT_PTR)mc, L"Farge"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ms, L"Størrelse"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mf, L"Hvor lett han faller");
     AppendMenuW(m, sim.catchMouse ? MF_CHECKED : 0, C_CATCH, L"Prøver å fange musa"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     AppendMenuW(m, autoOn() ? MF_CHECKED : 0, C_AUTO, L"Start med Windows"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mk, L"Hurtigtast for å avslutte");
-    AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
+    AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_GRAYED, 0, L"Versjon " VER_TEXT); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
     POINT p; GetCursorPos(&p); SetForegroundWindow(owner); TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, owner, 0); PostMessageW(owner, WM_NULL, 0, 0); DestroyMenu(m);
 }
 static void command(int c) {
     if (c == C_QUIT) { DestroyWindow(hwnd); return; }
     if (c == C_PAUSE) { pause(!paused); return; }
+    if (c == C_UPDATE) { startUpdate(); return; }
     if (c == C_AUTO) { setAuto(!autoOn()); return; }
     if (c == C_CATCH) sim.catchMouse = !sim.catchMouse;
     else if (c == C_CUSTOM) {
@@ -212,7 +306,9 @@ static void command(int c) {
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == taskbarMsg && m && h == owner) { tray(NIM_ADD); return 0; }
     switch (m) {
-    case WM_TIMER: if (!paused) tick(); return 0;
+    case M_VERSION: newest = (int)w; checked = GetTickCount64(); return 0;
+    case M_FETCHED: finishUpdate(w != 0); return 0;
+    case WM_TIMER: if (h == owner) checkVersion(); else if (!paused) tick(); return 0;
     case M_TRAY: if (LOWORD(l) == WM_RBUTTONUP || LOWORD(l) == WM_LBUTTONUP) menu(); return 0;
     case WM_COMMAND: command(LOWORD(w)); return 0;
     case WM_HOTKEY: DestroyWindow(h); return 0;
@@ -223,7 +319,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
-    hi = h; CreateMutexW(0, FALSE, L"Local\\StrekmannEnkel");
+    hi = h; mutex = CreateMutexW(0, FALSE, MUTEX);
     if (GetLastError() == ERROR_ALREADY_EXISTS) { MessageBoxW(0, L"Strekmann kjører allerede. Du finner ikonet ved klokka, kanskje bak den lille pilen (^).", L"Strekmann", MB_ICONINFORMATION); return 0; }
     GdiplusStartupInput gi; ULONG_PTR gt; GdiplusStartup(&gt, &gi, 0);
     load(); if (autoOn()) setAuto(true);           // follows along if the file has been moved
@@ -237,6 +333,7 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
     scan(); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     sim.H = size_; sim.x = wa.left + (wa.right - wa.left) * sim.rnd(.2, .8); sim.y = wa.top + 10; sim.fall("start");
     tray(NIM_ADD); setKey(); draw(); ShowWindow(hwnd, SW_SHOWNOACTIVATE); SetTimer(hwnd, 1, 15, 0);
+    checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0);
     MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
     GdiplusShutdown(gt); return 0;
 }
