@@ -12,7 +12,7 @@ En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskan
 
 1. Last ned filen og legg den et fast sted, for eksempel i Dokumenter.
 2. Dobbeltklikk på den. Det er ingen installasjon, og du trenger ikke administratorrettigheter.
-3. Vil du ha ham der hver gang PC-en starter, klikker du på ikonet ved klokka og velger **Start med Windows**.
+3. Vil du ha ham der hver gang PC-en starter, klikker du på ikonet ved klokka, velger **Innstillinger…** og huker av **Start med Windows** under **Generelt**.
 
 Programmet er ikke digitalt signert, så Windows kan vise en advarsel første gang. Velg **Mer info** og **Kjør likevel** hvis du stoler på filen. Du kan også bygge den selv, se nederst.
 
@@ -42,29 +42,36 @@ Er PC-en urørt i tre minutter, legger han seg til å sove. Han skjuler seg når
 
 Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 
-| Valg | Hva det gjør |
+| I menyen | Hva det gjør |
 |---|---|
 | Gjør noe nå | ber ham gjøre en bestemt ting med en gang |
 | Pause | gjemmer ham til du slår det av igjen |
-| Farge og Størrelse | ni farger eller din egen, og fire størrelser |
-| Nisselue | **i desember** (standard), **alltid** eller **aldri** |
 | Hvor aktiv han er | **stille** (sitter, leser og sover, klatrer opp på et vindu av og til), **rolig** (noe nytt hvert 10. minutt, standard), **middels** (hvert 5. minutt), **aktiv** (hvert 1,5 minutt) eller **svært aktiv** (hvert halve minutt) |
+| Innstillinger… | åpner et vindu med alt det andre. Det du velger der, skjer med en gang |
+
+| I vinduet | Hva det gjør |
+|---|---|
+| **Utseende** | |
+| Farge | ni farger eller din egen |
+| Størrelse | dra for å gjøre ham mindre eller større |
+| Nisselue | **i desember** (standard), **alltid** eller **aldri** |
+| **Oppførsel** | |
+| Hvor aktiv han er | det samme som i menyen |
 | Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
 | Prøver å fange musa | på: han løper og hopper etter musa og henger seg fast, sjeldnere jo roligere han er, og aldri på **stille**. Av: han bare vinker. Du kan også velge **Jag musa** under **Gjør noe nå** |
-| Vis velkomsten | han hilser og forteller hvordan han virker, slik han gjør aller første gang han starter |
 | Rediger snakkebobler | hva han sier. Du kan skrive flere tekster til hver bevegelse, og han velger en tilfeldig |
+| **Generelt** | |
 | Start med Windows | starter ham sammen med PC-en |
+| Hurtigtaster | fra start er det Ctrl+Alt+S for å finne på noe, Ctrl+Alt+P for pause (samme tast henter ham fram igjen) og Ctrl+Alt+Q for å avslutte |
 | Oppdater automatisk | installerer nye versjoner av seg selv når han starter. Er av fra start |
-| Hurtigtast for å finne på noe | Ctrl+Alt+S er valgt fra start |
-| Hurtigtast for pause | Ctrl+Alt+P er valgt fra start. Samme tast henter ham fram igjen |
-| Hurtigtast for å avslutte | Ctrl+Alt+Q er valgt fra start |
 | Se etter ny versjon | sjekker med en gang og tilbyr å oppdatere |
+| Vis velkomsten | han hilser og forteller hvordan han virker, slik han gjør aller første gang han starter |
 
 Drar du musa fort gjennom ham, dytter du ham over ende, uansett hva han holder på med. Musklikk går rett gjennom ham, så han er aldri i veien for det du skal trykke på.
 
 ## Oppdatere
 
-Versjonsnummeret står nederst i menyen. Finnes det en nyere versjon, står det **★ Oppdater** med rød skrift øverst. Ett klikk laster den ned, bytter ut programmet og starter Strekmann på nytt. Innstillingene beholdes. Vil du sjekke med en gang, velger du **Se etter ny versjon**.
+Versjonsnummeret står i **Innstillinger…** under **Generelt**. Finnes det en nyere versjon, står det **★ Oppdater** med rød skrift øverst i menyen. Ett klikk laster den ned, bytter ut programmet og starter Strekmann på nytt. Innstillingene beholdes. Vil du sjekke med en gang, velger du **Se etter ny versjon**.
 
 Vil du slippe å tenke på det, slår du på **Oppdater automatisk**. Da oppdaterer han seg selv når han starter, for eksempel sammen med PC-en. Versjon 1.2 og eldre må byttes ut for hånd én gang.
 
@@ -72,7 +79,7 @@ For å se etter nye versjoner henter programmet filen `version.h` herfra omtrent
 
 ## Fjerne ham
 
-Slå av **Start med Windows**, velg **Avslutt** og slett `Strekmann.exe`. Innstillingene ligger i mappen `%APPDATA%\Strekmann`, som også kan slettes.
+Slå av **Start med Windows** i **Innstillinger…**, velg **Avslutt** i menyen og slett `Strekmann.exe`. Innstillingene ligger i mappen `%APPDATA%\Strekmann`, som også kan slettes.
 
 ## Bygge selv
 

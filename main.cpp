@@ -5,6 +5,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <commdlg.h>
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
@@ -15,12 +16,11 @@
 using namespace Gdiplus;
 
 enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1, HK_ACT, HK_PAUSE,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000, C_CAP = 1100 };
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_SET, C_COL = 200, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000, C_CAP = 1100, C_TAB = 1200, C_SIZE, C_KEYS, C_AKEYS, C_PKEYS, C_VER, C_NOTE };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
 struct IntItem { const wchar_t* n; int v; };
-static const IntItem sizes[] = {{L"Liten",48},{L"Middels",72},{L"Stor",104},{L"Veldig stor",150}};
 static const IntItem limits[] = {{L"Lett",700},{L"Normalt",1200},{L"Holder seg godt fast",2200}};
 static const IntItem levels[] = {{L"Stille",0},{L"Rolig",1},{L"Middels",2},{L"Aktiv",3},{L"Svært aktiv",4}};
 static const IntItem caps[] = {{L"I desember",1},{L"Alltid",2},{L"Aldri",0}};      // the Santa hat
@@ -33,7 +33,7 @@ static const ActItem acts[] = {{L"Jag musa",CHASE,-1},{L"Sprett med ball",BALL,-
     {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5}};
 static const int ACTS = sizeof acts / sizeof *acts;
 
-static HINSTANCE hi; static HWND hwnd, owner, bub, dlg; static Sim sim; static World world;
+static HINSTANCE hi; static HWND hwnd, owner, bub, dlg, setw; static Sim sim; static World world;
 static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q', akey = 'S', pkey = 'P', level = 1, cap_ = 1; static bool quitting, paused, shown = true, hotkeyOk = true, akeyOk = true, pkeyOk = true, autoUpd, firstTime;
 static std::wstring ini; static UINT taskbarMsg; static HICON icon;
 static HDC mem; static HBITMAP dib; static void* bits; static int cw, ch;
@@ -147,7 +147,7 @@ static void startUpdate(bool byItself = false) {
 // swaps the files and starts the new one; everything is put back if a step fails
 static void finishUpdate(bool ok) {
     std::wstring me = self(), old = me + L".gammel", fresh = me + L".ny"; fetching = false;
-    if (silent && (dlg || !autoUpd)) { DeleteFileW(fresh.c_str()); return; }           // not while the user is writing texts
+    if (silent && (dlg || setw || !autoUpd)) { DeleteFileW(fresh.c_str()); return; }           // not while the user is writing texts or changing settings
     if (ok) {
         if ((ok = MoveFileExW(me.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING))) {   // a running program may be renamed, not overwritten
             if ((ok = MoveFileExW(fresh.c_str(), me.c_str(), 0))) {
@@ -426,31 +426,28 @@ static void newsDraw(DRAWITEMSTRUCT* i) {
     HFONT f = menuFont(); HGDIOBJ o = SelectObject(i->hDC, f); SIZE s{}; GetTextExtentPoint32W(i->hDC, L"x", 1, &s); RECT r = i->rcItem; r.left += s.cy * 5 / 4;
     DrawTextW(i->hDC, news.c_str(), -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX); SelectObject(i->hDC, o); DeleteObject(f);
 }
+// where each thing he can do is found in the menu
+static const wchar_t* groupName[] = {L"Lek og sport", L"Lag mat", L"På tur", L"Dans og show", L"Rolige ting", L"Tegn på tavla"};
+static int groupOf(St s) {
+    switch (s) { case COOK: case BREAD: case CAKE: return 1; case BALLOONS: case CAR: case SKI: case BOARD: return 2; case SING: case MAGIC: case DANCE: return 3; case WORK: case READ: case SLEEP: return 4; case DRAW: return 5; default: return 0; }
+}
 static void menu() {
-    HMENU m = CreatePopupMenu(), mc = CreatePopupMenu(), ms = CreatePopupMenu(), mf = CreatePopupMenu(), mk = CreatePopupMenu(), ma = CreatePopupMenu(), mt = CreatePopupMenu(), mp = CreatePopupMenu(), md = CreatePopupMenu(), ml = CreatePopupMenu(), mn = CreatePopupMenu();
-    bool std_ = false; for (int i = 0; i < 9; i++) { bool on = cols[i].c == color; std_ |= on; AppendMenuW(mc, on ? MF_CHECKED : 0, C_COL + i, cols[i].n); }
-    AppendMenuW(mc, MF_SEPARATOR, 0, 0); AppendMenuW(mc, std_ ? 0 : MF_CHECKED, C_CUSTOM, L"Velg egen farge…");
-    for (int i = 0; i < 4; i++) AppendMenuW(ms, sizes[i].v == size_ ? MF_CHECKED : 0, C_SIZE + i, sizes[i].n);
-    for (int i = 0; i < 3; i++) AppendMenuW(mf, limits[i].v == limit_ ? MF_CHECKED : 0, C_FALL + i, limits[i].n);
-    for (int i = 0; i < 4; i++) AppendMenuW(mk, keys[i].v == key_ ? MF_CHECKED : 0, C_KEY + i, keys[i].n);
+    HMENU m = CreatePopupMenu(), ma = CreatePopupMenu(), ml = CreatePopupMenu(), g[6]; for (auto& k : g) k = CreatePopupMenu();
     if (newest > verNum("\"" VER_TEXT "\"")) {
         news = fetching ? L"Laster ned versjon " + verText(newest) + L"…" : L"★ Oppdater til versjon " + verText(newest) + L" og start på nytt";
         if (fetching) AppendMenuW(m, MF_GRAYED, C_UPDATE, news.c_str()); else AppendMenuW(m, MF_OWNERDRAW, C_UPDATE, 0); SetMenuDefaultItem(m, C_UPDATE, FALSE); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     }
-    for (int i = 0; i < 3; i++) AppendMenuW(mn, caps[i].v == cap_ ? MF_CHECKED : 0, C_CAP + i, caps[i].n);
-    for (int i = 0; i < 5; i++) AppendMenuW(ml, levels[i].v == level ? MF_CHECKED : 0, C_LEVEL + i, levels[i].n);
-    std::wstring any = L"Finn på noe"; for (int i = 0; i < 4; i++) { AppendMenuW(mt, akeys[i].v == akey ? MF_CHECKED : 0, C_AKEY + i, akeys[i].n); if (akey && akeyOk && akeys[i].v == akey) any += std::wstring(L"\t") + akeys[i].n; }
-    std::wstring hide = L"Pause (gjem ham)"; for (int i = 0; i < 4; i++) { AppendMenuW(mp, pkeys[i].v == pkey ? MF_CHECKED : 0, C_PKEY + i, pkeys[i].n); if (pkey && pkeyOk && pkeys[i].v == pkey) hide += std::wstring(L"\t") + pkeys[i].n; }
+    std::wstring any = L"Finn på noe"; for (auto& k : akeys) if (akey && akeyOk && k.v == akey) any += std::wstring(L"\t") + k.n;
+    std::wstring hide = L"Pause (gjem ham)"; for (auto& k : pkeys) if (pkey && pkeyOk && k.v == pkey) hide += std::wstring(L"\t") + k.n;
     AppendMenuW(ma, 0, C_ANY, any.c_str()); AppendMenuW(ma, MF_SEPARATOR, 0, 0);
-    for (int i = 0; i < ACTS; i++) { if (i && acts[i].s == DANCE && acts[i - 1].s != DANCE) AppendMenuW(ma, MF_SEPARATOR, 0, 0); if (acts[i].s == DRAW) { if (acts[i - 1].s != DRAW) AppendMenuW(ma, MF_POPUP, (UINT_PTR)md, L"Tegn på tavla"); AppendMenuW(md, 0, C_ACT + i, acts[i].n); } else AppendMenuW(ma, 0, C_ACT + i, acts[i].n); }
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)ma, L"Gjør noe nå");
-    AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, hide.c_str()); AppendMenuW(m, MF_SEPARATOR, 0, 0);
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)mc, L"Farge"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ms, L"Størrelse"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mn, L"Nisselue"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, L"Hvor aktiv han er"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mf, L"Hvor lett han faller");
-    AppendMenuW(m, (sim.catchMouse ? MF_CHECKED : 0) | (level == 0 ? MF_GRAYED : 0), C_CATCH, level == 0 ? L"Prøver å fange musa (ikke på Stille)" : L"Prøver å fange musa"); AppendMenuW(m, 0, C_TEXTS, L"Rediger snakkebobler…"); AppendMenuW(m, 0, C_WELCOME, L"Vis velkomsten"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
-    AppendMenuW(m, autoOn() ? MF_CHECKED : 0, C_AUTO, L"Start med Windows"); AppendMenuW(m, autoUpd ? MF_CHECKED : 0, C_AUTOUPD, L"Oppdater automatisk"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mt, L"Hurtigtast for å finne på noe"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mp, L"Hurtigtast for pause"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mk, L"Hurtigtast for å avslutte");
-    AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_GRAYED, 0, L"Versjon " VER_TEXT); AppendMenuW(m, asking || fetching ? MF_GRAYED : 0, C_CHECK, L"Se etter ny versjon"); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
+    for (int i = 0; i < ACTS; i++) AppendMenuW(g[groupOf(acts[i].s)], 0, C_ACT + i, acts[i].n);
+    for (int i = 0; i < 6; i++) AppendMenuW(ma, MF_POPUP, (UINT_PTR)g[i], groupName[i]);
+    for (int i = 0; i < 5; i++) AppendMenuW(ml, levels[i].v == level ? MF_CHECKED : 0, C_LEVEL + i, levels[i].n);
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)ma, L"Gjør noe nå"); AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, hide.c_str()); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, L"Hvor aktiv han er");
+    AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, 0, C_SET, L"Innstillinger…"); AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
     POINT p; GetCursorPos(&p); SetForegroundWindow(owner); TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, owner, 0); PostMessageW(owner, WM_NULL, 0, 0); DestroyMenu(m);
 }
+static void settings(); static void setSync();
 static void welcome() {
     std::wstring key; for (auto& k : akeys) if (akey && akeyOk && k.v == akey) key = k.n;
     sim.welcome({L"Hei! Jeg bor her nå.", L"Klikk på ikonet mitt ved klokka hvis du vil endre noe.", key.empty() ? L"Velg «Gjør noe nå» i menyen, så finner jeg på noe!" : L"Trykk " + key + L", så finner jeg på noe!"});
@@ -459,6 +456,7 @@ static void command(int c) {
     if (c == C_QUIT) { DestroyWindow(hwnd); return; }
     if (c == C_PAUSE) { pause(!paused); return; }
     if (c == C_UPDATE) { startUpdate(); return; }
+    if (c == C_SET) { settings(); return; }
     if (c == C_TEXTS) { editTexts(); return; }
     if (c == C_WELCOME) { if (paused) pause(false); welcome(); return; }
     if (c == C_CHECK) { askVersion(); return; }
@@ -468,33 +466,126 @@ static void command(int c) {
     if (c == C_AUTOUPD) autoUpd = !autoUpd;
     else if (c == C_CATCH) sim.setCatch(!sim.catchMouse);
     else if (c == C_CUSTOM) {
-        static COLORREF cust[16]; CHOOSECOLORW cc{}; cc.lStructSize = sizeof cc; cc.hwndOwner = owner; cc.rgbResult = color; cc.lpCustColors = cust; cc.Flags = CC_FULLOPEN | CC_RGBINIT;
+        static COLORREF cust[16]; CHOOSECOLORW cc{}; cc.lStructSize = sizeof cc; cc.hwndOwner = setw ? setw : owner; cc.rgbResult = color; cc.lpCustColors = cust; cc.Flags = CC_FULLOPEN | CC_RGBINIT;
         if (ChooseColorW(&cc)) color = cc.rgbResult; if (quitting) return;
     }
     else if ((c >= C_KEY && c < C_KEY + 4) || (c >= C_AKEY && c < C_AKEY + 4) || (c >= C_PKEY && c < C_PKEY + 4)) {
         bool hide = c >= C_PKEY, act = !hide && c >= C_AKEY; if (hide) pkey = pkeys[c - C_PKEY].v; else if (act) akey = akeys[c - C_AKEY].v; else key_ = keys[c - C_KEY].v;
-        setKey(); if (!(hide ? pkeyOk : act ? akeyOk : hotkeyOk)) MessageBoxW(0, L"Den hurtigtasten er allerede i bruk av et annet program. Velg en annen.", L"Strekmann", MB_ICONINFORMATION);
+        setKey(); if (!(hide ? pkeyOk : act ? akeyOk : hotkeyOk)) MessageBoxW(setw, L"Den hurtigtasten er allerede i bruk av et annet program. Velg en annen.", L"Strekmann", MB_ICONINFORMATION);
     }
     else if (c >= C_LEVEL && c < C_LEVEL + 5) { level = levels[c - C_LEVEL].v; sim.setLevel(level); }
     else if (c >= C_CAP && c < C_CAP + 3) cap_ = caps[c - C_CAP].v;
     else if (c >= C_FALL && c < C_FALL + 3) limit_ = limits[c - C_FALL].v;
-    else if (c >= C_SIZE && c < C_SIZE + 4) size_ = sizes[c - C_SIZE].v;
     else if (c >= C_COL && c < C_COL + 9) color = cols[c - C_COL].c;
     save();
+}
+
+// ---- the settings window: three tabs, and everything takes effect at once. The controls have the same numbers as the commands ----
+static std::vector<HWND> setPage[3]; static HFONT setFont, setBold; static int setTab;
+static bool ownColor() { for (auto& k : cols) if (k.c == color) return false; return true; }
+static void setShow() {
+    for (int i = 0; i < 3; i++) for (HWND k : setPage[i]) ShowWindow(k, i == setTab && (GetDlgCtrlID(k) != C_COL + 9 || ownColor()) ? SW_SHOWNA : SW_HIDE);
+}
+static void setSync() {                      // shows how everything is now, wherever it was changed
+    if (!setw || quitting) return;
+    auto check = [](int id, bool on) { if ((SendDlgItemMessageW(setw, id, BM_GETCHECK, 0, 0) == BST_CHECKED) != on) SendDlgItemMessageW(setw, id, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); };
+    for (int i = 0; i < 5; i++) check(C_LEVEL + i, levels[i].v == level);
+    for (int i = 0; i < 3; i++) { check(C_CAP + i, caps[i].v == cap_); check(C_FALL + i, limits[i].v == limit_); }
+    check(C_CATCH, sim.catchMouse); check(C_AUTO, autoOn()); check(C_AUTOUPD, autoUpd);
+    HWND k = GetDlgItem(setw, C_CATCH); if ((IsWindowEnabled(k) != 0) != (level != 0)) { EnableWindow(k, level != 0); SetWindowTextW(k, level ? L"Prøver å fange musa" : L"Prøver å fange musa (ikke på Stille)"); }
+    for (int i = 0; i < 4; i++) { if (keys[i].v == key_) SendDlgItemMessageW(setw, C_KEYS, CB_SETCURSEL, i, 0); if (akeys[i].v == akey) SendDlgItemMessageW(setw, C_AKEYS, CB_SETCURSEL, i, 0); if (pkeys[i].v == pkey) SendDlgItemMessageW(setw, C_PKEYS, CB_SETCURSEL, i, 0); }
+    if (SendDlgItemMessageW(setw, C_SIZE, TBM_GETPOS, 0, 0) != std::clamp(size_, 30, 200)) SendDlgItemMessageW(setw, C_SIZE, TBM_SETPOS, TRUE, size_);
+    EnableWindow(GetDlgItem(setw, C_CHECK), !asking && !fetching); int mine = verNum("\"" VER_TEXT "\"");
+    SetDlgItemTextW(setw, C_VER, newest > mine ? (L"Versjon " + verText(newest) + L" er klar").c_str() : L"Du har versjon " VER_TEXT);
+    for (int i = 0; i < 10; i++) InvalidateRect(GetDlgItem(setw, C_COL + i), 0, FALSE);
+    ShowWindow(GetDlgItem(setw, C_COL + 9), setTab == 0 && ownColor() ? SW_SHOWNA : SW_HIDE);
+}
+static void setBuild(int dpi) {
+    for (auto& p : setPage) p.clear();
+    while (HWND k = GetWindow(setw, GW_CHILD)) DestroyWindow(k);
+    if (setFont) DeleteObject(setFont); if (setBold) DeleteObject(setBold);
+    auto z = [&](int v) { return MulDiv(v, dpi, 96); };
+    auto font = [&](int w) { return CreateFontW(-z(15), 0, 0, 0, w, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"); }; setFont = font(FW_NORMAL); setBold = font(FW_SEMIBOLD);
+    int page = -1;
+    auto add = [&](const wchar_t* cl, const wchar_t* t, DWORD s, int x, int y, int w, int h, int id) { HWND k = CreateWindowExW(0, cl, t, WS_CHILD | (page < 0 ? WS_VISIBLE : 0) | s, z(x), z(y), z(w), z(h), setw, (HMENU)(INT_PTR)id, hi, 0); SendMessageW(k, WM_SETFONT, (WPARAM)setFont, 0); if (page >= 0) setPage[page].push_back(k); return k; };
+    auto head = [&](const wchar_t* t, int y) { SendMessageW(add(L"STATIC", t, 0, 30, y, 350, 22, 0), WM_SETFONT, (WPARAM)setBold, 0); };
+    auto radio = [&](const wchar_t* t, bool first, int x, int y, int w, int id) { add(L"BUTTON", t, BS_AUTORADIOBUTTON | (first ? WS_GROUP | WS_TABSTOP : 0), x, y, w, 24, id); };
+    auto button = [&](const wchar_t* t, int x, int y, int w, int id) { return add(L"BUTTON", t, WS_TABSTOP | WS_GROUP, x, y, w, 30, id); };
+    HWND tab = add(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, 12, 12, 396, 408, C_TAB);
+    const wchar_t* names[] = {L"  Utseende  ", L"  Oppførsel  ", L"  Generelt  "}; for (int i = 0; i < 3; i++) { TCITEMW it{}; it.mask = TCIF_TEXT; it.pszText = (LPWSTR)names[i]; SendMessageW(tab, TCM_INSERTITEMW, i, (LPARAM)&it); } SendMessageW(tab, TCM_SETCURSEL, setTab, 0);
+    page = 0;
+    head(L"Farge", 56); for (int i = 0; i < 10; i++) add(L"BUTTON", i < 9 ? cols[i].n : L"Egen farge", BS_OWNERDRAW | WS_TABSTOP | WS_GROUP, 28 + i * 35, 80, 34, 34, C_COL + i);
+    button(L"Egen farge…", 30, 122, 120, C_CUSTOM);
+    head(L"Størrelse", 170); add(L"STATIC", L"Liten", 0, 30, 199, 40, 22, C_NOTE);
+    HWND sl = add(TRACKBAR_CLASSW, L"Størrelse", WS_TABSTOP | WS_GROUP | TBS_NOTICKS, 72, 194, 266, 32, C_SIZE); SendMessageW(sl, TBM_SETRANGE, FALSE, MAKELPARAM(30, 200)); SendMessageW(sl, TBM_SETPAGESIZE, 0, 15); SendMessageW(sl, TBM_SETLINESIZE, 0, 3);
+    add(L"STATIC", L"Stor", 0, 346, 199, 40, 22, C_NOTE);
+    head(L"Nisselue", 246); for (int i = 0; i < 3; i++) radio(caps[i].n, !i, i == 0 ? 30 : i == 1 ? 150 : 236, 270, i ? 80 : 114, C_CAP + i);
+    page = 1;
+    head(L"Hvor aktiv han er", 56); const wchar_t* note[] = {L"Sitter, leser og sover", L"Finner på noe hvert 10. minutt", L"Hvert 5. minutt", L"Hvert 1,5 minutt", L"Hvert halve minutt"};
+    for (int i = 0; i < 5; i++) radio(levels[i].n, !i, 30, 80 + 26 * i, 116, C_LEVEL + i);
+    for (int i = 0; i < 5; i++) add(L"STATIC", note[i], WS_GROUP, 150, 82 + 26 * i, 240, 22, C_NOTE);
+    head(L"Hvor lett han faller", 224); for (int i = 0; i < 3; i++) radio(limits[i].n, !i, i == 0 ? 30 : i == 1 ? 104 : 204, 248, i == 0 ? 70 : i == 1 ? 96 : 180, C_FALL + i);
+    head(L"Annet", 288); add(L"BUTTON", L"Prøver å fange musa", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 312, 300, 24, C_CATCH); button(L"Rediger snakkebobler…", 30, 344, 180, C_TEXTS);
+    page = 2;
+    head(L"Oppstart", 56); add(L"BUTTON", L"Start med Windows", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 80, 300, 24, C_AUTO);
+    head(L"Hurtigtaster", 118); struct { const wchar_t* n; const IntItem* k; int id; } hk[] = {{L"Finn på noe", akeys, C_AKEYS}, {L"Pause", pkeys, C_PKEYS}, {L"Avslutt", keys, C_KEYS}};
+    for (int i = 0; i < 3; i++) { add(L"STATIC", hk[i].n, WS_GROUP, 30, 146 + 33 * i, 100, 22, 0); HWND c = add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, 134, 142 + 33 * i, 150, 200, hk[i].id); for (int j = 0; j < 4; j++) SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)hk[i].k[j].n); }
+    head(L"Oppdatering", 252); add(L"BUTTON", L"Oppdater automatisk", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 276, 300, 24, C_AUTOUPD); button(L"Se etter ny versjon", 30, 306, 160, C_CHECK); add(L"STATIC", L"", 0, 202, 311, 190, 22, C_VER);
+    head(L"Hjelp", 350); button(L"Vis velkomsten", 30, 374, 140, C_WELCOME);
+    page = -1; add(L"BUTTON", L"Lukk", WS_TABSTOP | WS_GROUP | BS_DEFPUSHBUTTON, 308, 430, 100, 30, IDCANCEL);
+    auto last = [](HWND k) { SetWindowPos(k, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); };       // the order for the keyboard; the tab must lie behind the rest
+    for (auto& p : setPage) for (HWND k : p) last(k); last(GetDlgItem(setw, IDCANCEL)); last(tab);
+    setSync(); setShow();
+}
+static void setSwatch(DRAWITEMSTRUCT* d) {
+    int i = (int)d->CtlID - C_COL; COLORREF c = i < 9 ? cols[i].c : color; RECT r = d->rcItem; FillRect(d->hDC, &r, GetSysColorBrush(COLOR_WINDOW));
+    Graphics g(d->hDC); g.SetSmoothingMode(SmoothingModeAntiAlias); float w = float(r.right - r.left), k = w / 34; auto col = [](COLORREF q) { return Color(255, GetRValue(q), GetGValue(q), GetBValue(q)); };
+    SolidBrush b(col(c)); Pen edge(Color(255, 150, 158, 168), k); g.FillEllipse(&b, 5 * k, 5 * k, w - 10 * k, w - 10 * k); g.DrawEllipse(&edge, 5 * k, 5 * k, w - 10 * k, w - 10 * k);
+    if (c == color) { Pen ring(col(GetSysColor(COLOR_HIGHLIGHT)), 2 * k); g.DrawEllipse(&ring, 2 * k, 2 * k, w - 4 * k, w - 4 * k); }
+    if ((d->itemState & ODS_FOCUS) && !(d->itemState & ODS_NOFOCUSRECT)) DrawFocusRect(d->hDC, &r);
+}
+static LRESULT CALLBACK setProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+    case WM_CTLCOLORSTATIC: case WM_CTLCOLORBTN: { int id = GetDlgCtrlID((HWND)l); SetBkMode((HDC)w, TRANSPARENT); COLORREF a = GetSysColor(COLOR_WINDOWTEXT), b = GetSysColor(COLOR_WINDOW); auto mix = [&](int s) { return (((a >> s) & 255) * 5 + ((b >> s) & 255) * 3) / 8; };
+        SetTextColor((HDC)w, id == C_NOTE || id == C_VER ? RGB(mix(0), mix(8), mix(16)) : a); SetBkColor((HDC)w, GetSysColor(COLOR_WINDOW)); return (LRESULT)GetSysColorBrush(COLOR_WINDOW); }
+    case WM_DRAWITEM: if (((DRAWITEMSTRUCT*)l)->CtlType == ODT_BUTTON) { setSwatch((DRAWITEMSTRUCT*)l); return TRUE; } break;
+    case WM_NOTIFY: if (((NMHDR*)l)->idFrom == C_TAB && ((NMHDR*)l)->code == (UINT)TCN_SELCHANGE) { setTab = (int)SendDlgItemMessageW(h, C_TAB, TCM_GETCURSEL, 0, 0); setShow(); } return 0;
+    case WM_HSCROLL: size_ = (int)SendDlgItemMessageW(h, C_SIZE, TBM_GETPOS, 0, 0); if (LOWORD(w) == TB_ENDTRACK) save(); return 0;
+    case WM_COMMAND: { int id = LOWORD(w), n = HIWORD(w);
+        if (id == IDCANCEL) { DestroyWindow(h); return 0; }
+        if (id == C_KEYS || id == C_AKEYS || id == C_PKEYS) {          // takes the new key when the list has been closed
+            if ((n != CBN_SELCHANGE && n != CBN_CLOSEUP) || SendMessageW((HWND)l, CB_GETDROPPEDSTATE, 0, 0)) return 0;
+            int i = (int)SendMessageW((HWND)l, CB_GETCURSEL, 0, 0); if (i < 0 || i > 3) return 0;
+            if (id == C_KEYS ? keys[i].v != key_ : id == C_AKEYS ? akeys[i].v != akey : pkeys[i].v != pkey) command((id == C_KEYS ? C_KEY : id == C_AKEYS ? C_AKEY : C_PKEY) + i);
+        } else if (id >= C_QUIT && id < C_TAB && n == BN_CLICKED) command(id); else return 0;
+        setSync(); return 0; }
+    case WM_DPICHANGED: { RECT* r = (RECT*)l; SetWindowPos(h, 0, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); setBuild(LOWORD(w)); InvalidateRect(h, 0, TRUE); return 0; }
+    case WM_CLOSE: DestroyWindow(h); return 0;
+    case WM_DESTROY: setw = 0; for (auto& p : setPage) p.clear(); if (setFont) DeleteObject(setFont); if (setBold) DeleteObject(setBold); setFont = setBold = 0; save(); return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static void settings() {
+    if (setw) { ShowWindow(setw, SW_SHOWNORMAL); SetForegroundWindow(setw); return; }
+    POINT c; GetCursorPos(&c); HMONITOR mo = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST); MONITORINFO mi{sizeof mi}; GetMonitorInfoW(mo, &mi);
+    typedef HRESULT (WINAPI *F)(HMONITOR, int, UINT*, UINT*); F gd = (F)(void*)GetProcAddress(LoadLibraryW(L"shcore.dll"), "GetDpiForMonitor"); UINT dx = 96, dy = 96; if (gd) gd(mo, 0, &dx, &dy);
+    RECT r{0, 0, MulDiv(420, dx, 96), MulDiv(472, dx, 96)}; DWORD st = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN; AdjustWindowRectEx(&r, st, FALSE, 0); int W = r.right - r.left, HH = r.bottom - r.top;
+    setw = CreateWindowExW(0, L"StrekmannInnstillinger", L"Strekmann – innstillinger", st, (mi.rcWork.left + mi.rcWork.right - W) / 2, std::max(mi.rcWork.top, (mi.rcWork.top + mi.rcWork.bottom - HH) / 2), W, HH, 0, 0, hi, 0); if (!setw) return;
+    setBuild(dx); ShowWindow(setw, SW_SHOW); SetForegroundWindow(setw); SetFocus(GetDlgItem(setw, C_TAB));
 }
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == taskbarMsg && m && h == owner) { tray(NIM_ADD); return 0; }
     switch (m) {
-    case M_VERSION: gotVersion((int)w, l != 0); return 0;
+    case M_VERSION: gotVersion((int)w, l != 0); setSync(); return 0;
     case M_FETCHED: finishUpdate(w != 0); return 0;
     case WM_TIMER: if (h == owner && w == 2) { if (checked || !autoUpd || GetTickCount64() - born > STARTUP) KillTimer(h, 2); else checkVersion(); } else if (h == owner) checkVersion(); else if (!paused) tick(); return 0;
     case WM_MEASUREITEM: if (((MEASUREITEMSTRUCT*)l)->CtlType == ODT_MENU) { newsSize((MEASUREITEMSTRUCT*)l); return TRUE; } break;
     case WM_DRAWITEM: if (((DRAWITEMSTRUCT*)l)->CtlType == ODT_MENU) { newsDraw((DRAWITEMSTRUCT*)l); return TRUE; } break;
     case M_TRAY: if (LOWORD(l) == WM_RBUTTONUP || LOWORD(l) == WM_LBUTTONUP) menu(); return 0;
-    case WM_COMMAND: command(LOWORD(w)); return 0;
+    case WM_COMMAND: command(LOWORD(w)); setSync(); return 0;
     case WM_HOTKEY: if (w == HK_ACT) command(C_ANY); else if (w == HK_PAUSE) command(C_PAUSE); else DestroyWindow(h); return 0;
     case WM_NCHITTEST: return HTTRANSPARENT;
-    case WM_DESTROY: if (h == hwnd) { if (bub) DestroyWindow(bub); if (dlg) DestroyWindow(dlg); quitting = true; KillTimer(h, 1); EndMenu(); tray(NIM_DELETE); PostQuitMessage(0); } return 0;
+    case WM_DESTROY: if (h == hwnd) { if (bub) DestroyWindow(bub); if (dlg) DestroyWindow(dlg); if (setw) DestroyWindow(setw); quitting = true; KillTimer(h, 1); EndMenu(); tray(NIM_DELETE); PostQuitMessage(0); } return 0;
     case WM_ENDSESSION: if (w && h == owner) tray(NIM_DELETE); return 0;
     }
     return DefWindowProcW(h, m, w, l);
@@ -509,6 +600,7 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
     WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = h; c.lpszClassName = L"StrekmannVindu"; c.hCursor = LoadCursor(0, IDC_ARROW); c.hIcon = icon; RegisterClassW(&c);
     c.lpszClassName = L"StrekmannMeny"; RegisterClassW(&c);
     c.lpszClassName = L"StrekmannTekster"; c.lpfnWndProc = dlgProc; c.hbrBackground = GetSysColorBrush(COLOR_WINDOW); RegisterClassW(&c);
+    c.lpszClassName = L"StrekmannInnstillinger"; c.lpfnWndProc = setProc; RegisterClassW(&c); INITCOMMONCONTROLSEX ic{sizeof ic, ICC_TAB_CLASSES | ICC_BAR_CLASSES | ICC_STANDARD_CLASSES}; InitCommonControlsEx(&ic);
     owner = CreateWindowExW(0, L"StrekmannMeny", L"Strekmann", WS_POPUP, 0, 0, 0, 0, 0, 0, h, 0);
     hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"StrekmannVindu", L"Strekmann", WS_POPUP, 0, 0, 10, 10, 0, 0, h, 0);
     bub = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"StrekmannMeny", L"", WS_POPUP, 0, 0, 10, 10, 0, 0, h, 0);
@@ -517,6 +609,6 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
     sim.H = size_; sim.x = wa.left + (wa.right - wa.left) * sim.rnd(.2, .8); sim.y = wa.top + 10; sim.fall("start");
     tray(NIM_ADD); setKey(); if (firstTime) welcome(); draw(); ShowWindow(hwnd, SW_SHOWNOACTIVATE); SetTimer(hwnd, 1, 15, 0);
     born = GetTickCount64(); checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0); if (autoUpd) SetTimer(owner, 2, 60 * 1000, 0);
-    MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { if (dlg && IsDialogMessageW(dlg, &m)) continue; TranslateMessage(&m); DispatchMessageW(&m); }
+    MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { if ((dlg && IsDialogMessageW(dlg, &m)) || (setw && IsDialogMessageW(setw, &m))) continue; TranslateMessage(&m); DispatchMessageW(&m); }
     GdiplusShutdown(gt); return 0;
 }
