@@ -52,7 +52,7 @@ At the top of the menu, under **Mode**, you choose how much he is around:
 - **Visiting** – he is away most of the time. About every half hour he comes out of a door, says hello, does a thing or two and leaves again.
 - **Pomodoro** – he is away while you work for 25 minutes. Then he comes and tells you it is time for a five-minute break, and plays until it is over. After four rounds the break is a quarter of an hour, with cake. The next session starts by itself. Hold the mouse over the icon next to the clock to see how much time is left.
 
-If you ask him to do something while he is away, he comes in, does it and leaves again. Choosing the same mode once more starts the time over.
+If you ask him to do something while he is away, he comes in, does it and leaves again. Choosing the same mode once more in the menu starts the time over.
 
 ## Settings
 

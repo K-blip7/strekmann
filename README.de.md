@@ -50,7 +50,7 @@ Oben im Menü, unter **Modus**, wählst du, wie oft er da ist:
 - **Zu Besuch** – er ist meistens weg. Etwa jede halbe Stunde kommt er aus einer Tür, sagt Hallo, macht ein oder zwei Sachen und geht wieder.
 - **Pomodoro** – er ist weg, während du 25 Minuten arbeitest. Dann kommt er, kündigt fünf Minuten Pause an und spielt, bis sie vorbei ist. Nach vier Runden dauert die Pause eine Viertelstunde, mit Kuchen. Die nächste Runde beginnt von selbst. Halte die Maus über das Symbol neben der Uhr, um zu sehen, wie viel Zeit noch bleibt.
 
-Bittest du ihn um etwas, während er weg ist, kommt er herein, macht es und geht wieder. Wählst du denselben Modus noch einmal, beginnt die Zeit von vorn.
+Bittest du ihn um etwas, während er weg ist, kommt er herein, macht es und geht wieder. Wählst du denselben Modus im Menü noch einmal, beginnt die Zeit von vorn.
 
 ## Einstellungen
 

@@ -48,7 +48,7 @@ Er PC-en urørt i tre minutter, legger han seg til å sove. Han skjuler seg når
 - **På besøk** – han er borte det meste av tiden. Omtrent hver halvtime kommer han ut av en dør, sier hei, gjør en ting eller to og går igjen.
 - **Pomodoro** – han er borte mens du jobber i 25 minutter. Så kommer han og sier fra om fem minutters pause, og leker til den er over. Etter fire runder blir pausen på et kvarter, med kake. Neste økt starter av seg selv. Hold musa over ikonet ved klokka for å se hvor lenge det er igjen.
 
-Ber du ham gjøre noe mens han er borte, kommer han inn, gjør det og går igjen. Velger du samme modus en gang til, starter tiden på nytt.
+Ber du ham gjøre noe mens han er borte, kommer han inn, gjør det og går igjen. Velger du samme modus en gang til i menyen, starter tiden på nytt.
 
 ## Innstillinger
 

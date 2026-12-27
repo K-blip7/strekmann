@@ -418,7 +418,7 @@ static void tick() {
     if (sim.st != ls) { ls = sim.st; fprintf(lf, "%.2f %s gr=%d win=%p x=%.0f y=%.0f %s\n", sim.clock, stName[sim.st], sim.gr, (void*)sim.win, sim.x, sim.y, sim.reason.c_str()); fflush(lf); }
 #endif
     sim.hold = fullscreenHere(); bool show = !sim.hold && sim.st != GONE; tip();
-    if (show != shown) { shown = show; ShowWindow(hwnd, show ? SW_SHOWNOACTIVATE : SW_HIDE); }
+    if (show != shown) { shown = show; if (show) draw(); ShowWindow(hwnd, show ? SW_SHOWNOACTIVATE : SW_HIDE); }
     drawBubble();
     if (shown) { draw(); if (topAge > 1) { topAge = 0; bool talks = IsWindowVisible(bub); if (talks) SetWindowPos(bub, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); SetWindowPos(hwnd, talks ? bub : HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }      // what is said stays in front
     bool calm = (sim.st == SIT || sim.st == STAND) && sim.t > 1 && sim.wv < 5;
@@ -613,6 +613,7 @@ static LRESULT CALLBACK setProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_HSCROLL: size_ = (int)SendDlgItemMessageW(h, C_SIZE, TBM_GETPOS, 0, 0); if (LOWORD(w) == TB_ENDTRACK) save(); return 0;
     case WM_COMMAND: { int id = LOWORD(w), n = HIWORD(w);
         if (id == IDCANCEL) { DestroyWindow(h); return 0; }
+        if (id >= C_MODE && id < C_MODE + 3 && modes[id - C_MODE].v == sim.mode) return 0;      // Windows also says "clicked" when the keyboard gets there: that must not start the time over
         if (id == C_LANGS) {
             if ((n != CBN_SELCHANGE && n != CBN_CLOSEUP) || SendMessageW((HWND)l, CB_GETDROPPEDSTATE, 0, 0)) return 0;
             int i = (int)SendMessageW((HWND)l, CB_GETCURSEL, 0, 0); if (i >= 0 && i < 4 && i != wantLang) command(C_LANG + i); return 0;
