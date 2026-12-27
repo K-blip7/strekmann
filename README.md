@@ -2,6 +2,8 @@
 
 En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskantene og oppgavelinja, klatrer opp på vinduer (med stige hvis de er for høyt oppe), hopper mellom dem (men er det for langt, faller han), prøver å fange musa og faller av hvis du flytter vinduet hans for fort.
 
+![Strekmann tegner en elefant som spruter vann på ham, en katt som jager musepekeren og en frosk som spiser snakkeboblen hans](bilder/strekmann.gif)
+
 ![29 av tingene Strekmann gjør](bilder/aktiviteter.png)
 
 ## Last ned
