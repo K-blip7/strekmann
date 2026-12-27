@@ -1,5 +1,6 @@
 // Strekmann: movement, behaviour and pose. No Windows calls, so it can be tested anywhere.
 #pragma once
+#include "lang.h"
 #include <vector>
 #include <cmath>
 #include <cstdint>
@@ -45,8 +46,8 @@ static const int TALKS = STATES - BALLOONS + 1;          // drawing has two list
 static const wchar_t* talkName[TALKS] = {L"Ballonger", L"Bil", L"Ski", L"Snowboard", L"Trylling", L"Tavle", L"Tavle: dyret våkner"};
 enum { PIG, ELEPHANT, DOG, HEN, CAT, SPIDER, SNAKE, FROG, DOOR, UFO, CLOUD, BALLGAME, TWIN, OOPS, SWIRL, BEASTS, CHICK = BEASTS, SUN, PONY };    // what he draws on the board
 typedef std::vector<std::wstring> Texts;
-static Texts standardTexts(int k) {
-    static const Texts T[TALKS] = {
+static Texts standardTexts(int k) {                      // in the language that is chosen
+    static const std::vector<const wchar_t*> T[TALKS] = {
         {L"Hurra, jeg flyr!", L"Hei der nede!", L"For en utsikt!", L"Høyere, høyere!", L"Dette er livet!"},
         {L"Tut tut!", L"Hvem vil sitte på?", L"Snart framme!", L"Jeg har nesten lappen!", L"Fin dag for en kjøretur!"},
         {L"Heia Norge!", L"Ut på tur, aldri sur!", L"Har noen husket kvikklunsj?", L"Så du det hoppet?", L"Perfekt føre i dag!"},
@@ -54,7 +55,7 @@ static Texts standardTexts(int k) {
         {L"Abrakadabra!", L"Simsalabim!", L"Ta-da!", L"Hvor kom den fra?", L"Ingenting i ermene!"},
         {L"Nå skal du få se!", L"Jeg er en stor kunstner!", L"Hva skal jeg tegne i dag?", L"Kunst er lett!", L"Følg godt med nå!"},
         {L"Oi! Den lever!", L"Dette var ikke planen!", L"Hjelp!", L"Jeg tegner visst litt for bra!", L"Hei på deg! Snill, sant?"}};
-    return T[k];
+    Texts o; for (auto t : T[k]) o.push_back(tr(t)); return o;
 }
 
 struct Sim {
@@ -474,7 +475,7 @@ struct Sim {
             {{6.3, false, L"Jeg er den ekte!", 1.8}, {8.2, true, L"Nei, JEG er den ekte!", 1.8}}, {{1, true, L"Hva har du GJORT?", 1.9}, {3, false, L"Kunst er vanskelig ...", 2}, {9.9, true, L"Så fin jeg er!", 1.5}}, {{3.8, true, L"Slipp meg ut!", 2.2}}};
         double at = st == DRAW && said >= 2 && said - 2 < (int)SAY[var].size() ? SAY[var][said - 2].at : 1e9; if (st == DRAW && var == BALLGAME && said == 3) at = goalT() + .1;
         if (st == DRAW && said >= 2 && act > at) {
-            const Say& q = SAY[var][said - 2]; said++; beastSays = q.beast; bubble = q.s; bubbleT = 0; bubbleDur = q.dur;
+            const Say& q = SAY[var][said - 2]; said++; beastSays = q.beast; bubble = tr(q.s); bubbleT = 0; bubbleDur = q.dur;
         } else if (st == DRAW && said < 2 && lineDue(k)) speak(k + said++);
         else if (st != DRAW && lineDue(k)) { said++; speak(k); }
     }

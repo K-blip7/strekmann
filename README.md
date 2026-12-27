@@ -1,106 +1,114 @@
 # Strekmann
 
-En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskantene og oppgavelinja, klatrer opp på vinduer (med stige hvis de er for høyt oppe), hopper mellom dem (men er det for langt, faller han), prøver å fange musa og faller av hvis du flytter vinduet hans for fort.
+**English** · [Norsk](README.no.md) · [Deutsch](README.de.md)
 
-![Strekmann tegner en elefant som spruter vann på ham, en katt som jager musepekeren og en frosk som spiser snakkeboblen hans](bilder/strekmann.gif)
+A little stick figure who lives on your Windows desktop (*strekmann* is Norwegian for stick man). He walks along the edges of your windows and the taskbar, climbs up on windows (with a ladder if they are too high), jumps between them (but falls if it is too far), tries to catch the mouse, and falls off if you move his window too fast.
 
-![29 av tingene Strekmann gjør](bilder/aktiviteter.png)
+He speaks English, Norwegian and German.
 
-## Last ned
+![Strekmann draws an elephant that sprays water on him, a cat that chases the mouse pointer and a frog that eats his speech bubble](bilder/strekmann.en.gif)
 
-**[Last ned Strekmann.exe](https://github.com/K-blip7/strekmann/raw/main/Strekmann.exe)** (Windows 10 eller 11, 64-bit)
+![29 of the things Strekmann does](bilder/aktiviteter.en.png)
 
-1. Last ned filen og legg den et fast sted, for eksempel i Dokumenter.
-2. Dobbeltklikk på den. Det er ingen installasjon, og du trenger ikke administratorrettigheter.
-3. Vil du ha ham der hver gang PC-en starter, klikker du på ikonet ved klokka, velger **Innstillinger…** og huker av **Start med Windows** under **Generelt**.
+<a id="last-ned"></a>
 
-Programmet er ikke digitalt signert, så Windows kan vise en advarsel første gang. Velg **Mer info** og **Kjør likevel** hvis du stoler på filen. Du kan også bygge den selv, se nederst.
+## Download
 
-## Når han kjeder seg
+**[Download Strekmann.exe](https://github.com/K-blip7/strekmann/raw/main/Strekmann.exe)** (Windows 10 or 11, 64-bit)
 
-Som standard er han rolig: han sitter, leser og sover, og finner på noe omtrent hvert tiende minutt. Under **Hvor aktiv han er** kan du velge om han skal gjøre mer, eller bare være der. Du kan også be ham om det når som helst: trykk **Ctrl+Alt+S**, så finner han på noe tilfeldig, eller velg selv under **Gjør noe nå** i menyen. Er det for trangt der han står, hopper han til et sted med plass:
+1. Download the file and put it somewhere permanent, for example in Documents.
+2. Double-click it. There is nothing to install, and you don't need administrator rights.
+3. If you want him there every time the PC starts, click the icon next to the clock, choose **Settings…** and tick **Start with Windows** under **General**.
 
-- spretter med ball
-- løper, hopper og slår salto
-- hopper tau
-- synger (uten lyd)
-- danser disco, twist, cancan, robot, halling og macarena
-- steker pannekaker, baker brød og lager festkake
-- jobber på datamaskinen eller leser en bok
-- kaster papirfly
-- flyr med ballonger, kjører bil, går på ski, kjører snowboard og tryller, og sier noe i en **snakkeboble**
-- tegner noe på en tavle, og så blir det levende. Det er 15 ulike tegninger: grisen jager ham, elefanten spruter vann på ham, katten vil ha musepekeren din, frosken spiser snakkeboblen hans, døra fører ham til et annet sted på skjermen, og noen ganger er det tavla som tar *ham*
-- tar en lur
+The program is not digitally signed, so Windows may show a warning the first time. Choose **More info** and **Run anyway** if you trust the file. You can also build it yourself, see below.
 
-![Strekmann tegner dyr som blir levende](bilder/tavla.png)
+## When he gets bored
 
-![Flere tegninger som blir levende](bilder/tavla2.png)
+By default he is calm: he sits, reads and sleeps, and comes up with something about every ten minutes. Under **How active he is** you can choose whether he should do more, or just be there. You can also ask him at any time: press **Ctrl+Alt+S** and he does something at random, or pick something yourself under **Do something now** in the menu. If there is too little room where he stands, he jumps to a place with more space. He
 
-Er PC-en urørt i tre minutter, legger han seg til å sove. Han skjuler seg når du ser film eller spiller i fullskjerm.
+- bounces a ball
+- runs, jumps and does somersaults
+- skips rope
+- sings (without sound)
+- dances disco, twist, cancan, robot, halling (a Norwegian folk dance) and macarena
+- makes pancakes, bakes bread and makes a party cake
+- works on the computer or reads a book
+- throws a paper plane
+- flies with balloons, drives a car, goes skiing and snowboarding and does magic, and says something in a **speech bubble**
+- draws something on a board, and then it comes alive. There are 15 different drawings: the pig chases him, the elephant sprays water on him, the cat wants your mouse pointer, the frog eats his speech bubble, the door takes him to another place on the screen, and sometimes the board gets *him*
+- takes a nap
 
-## Innstillinger
+![Strekmann draws animals that come alive](bilder/tavla.en.png)
 
-Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
+![More drawings that come alive](bilder/tavla2.en.png)
 
-| I menyen | Hva det gjør |
+If you don't touch the PC for three minutes, he goes to sleep. He hides when you watch a film or play in full screen.
+
+## Settings
+
+Click the icon next to the clock. It may be behind the small arrow (^).
+
+| In the menu | What it does |
 |---|---|
-| Gjør noe nå | ber ham gjøre en bestemt ting med en gang |
-| Pause | gjemmer ham til du slår det av igjen |
-| Hvor aktiv han er | **stille** (sitter, leser og sover, klatrer opp på et vindu av og til), **rolig** (noe nytt hvert 10. minutt, standard), **middels** (hvert 5. minutt), **aktiv** (hvert 1,5 minutt) eller **svært aktiv** (hvert halve minutt) |
-| Innstillinger… | åpner et vindu med alt det andre. Det du velger der, skjer med en gang |
+| Do something now | asks him to do a particular thing right away |
+| Pause | hides him until you turn it off again |
+| How active he is | **still** (sits, reads and sleeps, climbs up on a window now and then), **calm** (something new every 10 minutes, default), **medium** (every 5 minutes), **active** (every 1.5 minutes) or **very active** (every half minute) |
+| Settings… | opens a window with everything else. What you choose there takes effect at once |
 
-| I vinduet | Hva det gjør |
+| In the window | What it does |
 |---|---|
-| **Utseende** | |
-| Farge | ni farger eller din egen |
-| Størrelse | dra for å gjøre ham mindre eller større |
-| Nisselue | **i desember** (standard), **alltid** eller **aldri** |
-| **Oppførsel** | |
-| Hvor aktiv han er | det samme som i menyen |
-| Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
-| Prøver å fange musa | på: han løper og hopper etter musa og henger seg fast, sjeldnere jo roligere han er, og aldri på **stille**. Av: han bare vinker. Du kan også velge **Jag musa** under **Gjør noe nå** |
-| Rediger snakkebobler | hva han sier. Du kan skrive flere tekster til hver bevegelse, og han velger en tilfeldig |
-| **Generelt** | |
-| Start med Windows | starter ham sammen med PC-en |
-| Hurtigtaster | fra start er det Ctrl+Alt+S for å finne på noe, Ctrl+Alt+P for pause (samme tast henter ham fram igjen) og Ctrl+Alt+Q for å avslutte |
-| Oppdater automatisk | installerer nye versjoner av seg selv når han starter. Er av fra start |
-| Se etter ny versjon | sjekker med en gang og tilbyr å oppdatere |
-| Vis velkomsten | han hilser og forteller hvordan han virker, slik han gjør aller første gang han starter |
+| **Looks** | |
+| Colour | nine colours or your own |
+| Size | drag to make him smaller or larger |
+| Santa hat | **in December** (default), **always** or **never** |
+| **Behaviour** | |
+| How active he is | the same as in the menu |
+| How easily he falls | how fast you can move the window before he loses his grip |
+| Tries to catch the mouse | on: he runs and jumps after the mouse and hangs on to it, less often the calmer he is, and never when **still**. Off: he just waves. You can also choose **Chase the mouse** under **Do something now** |
+| Edit speech bubbles | what he says. You can write several texts for each thing he does, and he picks one at random |
+| **General** | |
+| Language | English, Norwegian or German. **Automatic** (default) follows the language of Windows, and uses English if that is another language. Speech bubbles you have written yourself are not changed |
+| Start with Windows | starts him together with the PC |
+| Hotkeys | from the start Ctrl+Alt+S for doing something, Ctrl+Alt+P for pause (the same key brings him back) and Ctrl+Alt+Q for quitting |
+| Update automatically | installs new versions by itself when he starts. Off by default |
+| Check for updates | checks right away and offers to update |
+| Show the welcome | he says hello and tells you how he works, as he does the very first time he starts |
 
-Drar du musa fort gjennom ham, dytter du ham over ende, uansett hva han holder på med. Musklikk går rett gjennom ham, så han er aldri i veien for det du skal trykke på.
+If you move the mouse quickly through him, you knock him over, whatever he is doing. Clicks go straight through him, so he is never in the way of what you want to press.
 
-## Oppdatere
+## Updating
 
-Versjonsnummeret står i **Innstillinger…** under **Generelt**. Finnes det en nyere versjon, står det **★ Oppdater** med rød skrift øverst i menyen. Ett klikk laster den ned, bytter ut programmet og starter Strekmann på nytt. Innstillingene beholdes. Vil du sjekke med en gang, velger du **Se etter ny versjon**.
+The version number is in **Settings…** under **General**. If there is a newer version, **★ Update** is shown in red at the top of the menu. One click downloads it, replaces the program and restarts Strekmann. Your settings are kept. If you want to check right away, choose **Check for updates**.
 
-Vil du slippe å tenke på det, slår du på **Oppdater automatisk**. Da oppdaterer han seg selv når han starter, for eksempel sammen med PC-en. Versjon 1.2 og eldre må byttes ut for hånd én gang.
+If you don't want to think about it, turn on **Update automatically**. He then updates himself when he starts, for example together with the PC. Version 1.2 and older must be replaced by hand once.
 
-For å se etter nye versjoner henter programmet filen `version.h` herfra omtrent én gang i døgnet. Det sender ingen opplysninger om deg, og det installerer aldri noe uten at du velger det eller har slått på **Oppdater automatisk**.
+To look for new versions, the program fetches the file `version.h` from here about once a day. It sends no information about you, and it never installs anything unless you choose it or have turned on **Update automatically**.
 
-## Fjerne ham
+## Removing him
 
-Slå av **Start med Windows** i **Innstillinger…**, velg **Avslutt** i menyen og slett `Strekmann.exe`. Innstillingene ligger i mappen `%APPDATA%\Strekmann`, som også kan slettes.
+Turn off **Start with Windows** in **Settings…**, choose **Quit** in the menu and delete `Strekmann.exe`. The settings are in the folder `%APPDATA%\Strekmann`, which can also be deleted.
 
-## Bygge selv
+## Building it yourself
 
-Trenger MinGW-w64, for eksempel på Ubuntu:
+You need MinGW-w64, for example on Ubuntu:
 
 ```sh
 sudo apt install g++-mingw-w64-x86-64
 bash build.sh
 ```
 
-Oppførselen ligger i `sim.h`, uten Windows-kall, og kan testes på alle systemer:
+His behaviour is in `sim.h`, without any Windows calls, and can be tested on any system:
 
 ```sh
 g++ -std=c++17 -O2 test.cpp -o test && ./test
 ```
 
-| Fil | Innhold |
+| File | Contents |
 |---|---|
-| `Strekmann.exe` | ferdig program, bygget fra denne koden |
-| `sim.h` | bevegelse, oppførsel og kroppsstillinger |
-| `main.cpp` | vinduer, tegning, meny og innstillinger |
-| `version.h` | versjonsnummeret |
-| `test.cpp` | tester |
-| `helper.cpp` | testvindu til utvikling |
+| `Strekmann.exe` | the finished program, built from this code |
+| `sim.h` | movement, behaviour and poses |
+| `main.cpp` | windows, drawing, menu and settings |
+| `lang.h` | all text in Norwegian, English and German |
+| `version.h` | the version number |
+| `test.cpp` | tests |
+| `helper.cpp` | test window for development |

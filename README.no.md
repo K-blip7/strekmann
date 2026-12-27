@@ -1,0 +1,110 @@
+# Strekmann
+
+[English](README.md) · **Norsk** · [Deutsch](README.de.md)
+
+En liten strekmann som bor på Windows-skrivebordet ditt. Han går på vinduskantene og oppgavelinja, klatrer opp på vinduer (med stige hvis de er for høyt oppe), hopper mellom dem (men er det for langt, faller han), prøver å fange musa og faller av hvis du flytter vinduet hans for fort.
+
+![Strekmann tegner en elefant som spruter vann på ham, en katt som jager musepekeren og en frosk som spiser snakkeboblen hans](bilder/strekmann.gif)
+
+![29 av tingene Strekmann gjør](bilder/aktiviteter.png)
+
+## Last ned
+
+**[Last ned Strekmann.exe](https://github.com/K-blip7/strekmann/raw/main/Strekmann.exe)** (Windows 10 eller 11, 64-bit)
+
+1. Last ned filen og legg den et fast sted, for eksempel i Dokumenter.
+2. Dobbeltklikk på den. Det er ingen installasjon, og du trenger ikke administratorrettigheter.
+3. Vil du ha ham der hver gang PC-en starter, klikker du på ikonet ved klokka, velger **Innstillinger…** og huker av **Start med Windows** under **Generelt**.
+
+Programmet er ikke digitalt signert, så Windows kan vise en advarsel første gang. Velg **Mer info** og **Kjør likevel** hvis du stoler på filen. Du kan også bygge den selv, se nederst.
+
+## Når han kjeder seg
+
+Som standard er han rolig: han sitter, leser og sover, og finner på noe omtrent hvert tiende minutt. Under **Hvor aktiv han er** kan du velge om han skal gjøre mer, eller bare være der. Du kan også be ham om det når som helst: trykk **Ctrl+Alt+S**, så finner han på noe tilfeldig, eller velg selv under **Gjør noe nå** i menyen. Er det for trangt der han står, hopper han til et sted med plass:
+
+- spretter med ball
+- løper, hopper og slår salto
+- hopper tau
+- synger (uten lyd)
+- danser disco, twist, cancan, robot, halling og macarena
+- steker pannekaker, baker brød og lager festkake
+- jobber på datamaskinen eller leser en bok
+- kaster papirfly
+- flyr med ballonger, kjører bil, går på ski, kjører snowboard og tryller, og sier noe i en **snakkeboble**
+- tegner noe på en tavle, og så blir det levende. Det er 15 ulike tegninger: grisen jager ham, elefanten spruter vann på ham, katten vil ha musepekeren din, frosken spiser snakkeboblen hans, døra fører ham til et annet sted på skjermen, og noen ganger er det tavla som tar *ham*
+- tar en lur
+
+![Strekmann tegner dyr som blir levende](bilder/tavla.png)
+
+![Flere tegninger som blir levende](bilder/tavla2.png)
+
+Er PC-en urørt i tre minutter, legger han seg til å sove. Han skjuler seg når du ser film eller spiller i fullskjerm.
+
+## Innstillinger
+
+Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
+
+| I menyen | Hva det gjør |
+|---|---|
+| Gjør noe nå | ber ham gjøre en bestemt ting med en gang |
+| Pause | gjemmer ham til du slår det av igjen |
+| Hvor aktiv han er | **stille** (sitter, leser og sover, klatrer opp på et vindu av og til), **rolig** (noe nytt hvert 10. minutt, standard), **middels** (hvert 5. minutt), **aktiv** (hvert 1,5 minutt) eller **svært aktiv** (hvert halve minutt) |
+| Innstillinger… | åpner et vindu med alt det andre. Det du velger der, skjer med en gang |
+
+| I vinduet | Hva det gjør |
+|---|---|
+| **Utseende** | |
+| Farge | ni farger eller din egen |
+| Størrelse | dra for å gjøre ham mindre eller større |
+| Nisselue | **i desember** (standard), **alltid** eller **aldri** |
+| **Oppførsel** | |
+| Hvor aktiv han er | det samme som i menyen |
+| Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
+| Prøver å fange musa | på: han løper og hopper etter musa og henger seg fast, sjeldnere jo roligere han er, og aldri på **stille**. Av: han bare vinker. Du kan også velge **Jag musa** under **Gjør noe nå** |
+| Rediger snakkebobler | hva han sier. Du kan skrive flere tekster til hver bevegelse, og han velger en tilfeldig |
+| **Generelt** | |
+| Språk | norsk, engelsk eller tysk. **Automatisk** (standard) følger språket i Windows, og er det et annet språk, blir det engelsk. Snakkebobler du har skrevet selv, blir ikke endret |
+| Start med Windows | starter ham sammen med PC-en |
+| Hurtigtaster | fra start er det Ctrl+Alt+S for å finne på noe, Ctrl+Alt+P for pause (samme tast henter ham fram igjen) og Ctrl+Alt+Q for å avslutte |
+| Oppdater automatisk | installerer nye versjoner av seg selv når han starter. Er av fra start |
+| Se etter ny versjon | sjekker med en gang og tilbyr å oppdatere |
+| Vis velkomsten | han hilser og forteller hvordan han virker, slik han gjør aller første gang han starter |
+
+Drar du musa fort gjennom ham, dytter du ham over ende, uansett hva han holder på med. Musklikk går rett gjennom ham, så han er aldri i veien for det du skal trykke på.
+
+## Oppdatere
+
+Versjonsnummeret står i **Innstillinger…** under **Generelt**. Finnes det en nyere versjon, står det **★ Oppdater** med rød skrift øverst i menyen. Ett klikk laster den ned, bytter ut programmet og starter Strekmann på nytt. Innstillingene beholdes. Vil du sjekke med en gang, velger du **Se etter ny versjon**.
+
+Vil du slippe å tenke på det, slår du på **Oppdater automatisk**. Da oppdaterer han seg selv når han starter, for eksempel sammen med PC-en. Versjon 1.2 og eldre må byttes ut for hånd én gang.
+
+For å se etter nye versjoner henter programmet filen `version.h` herfra omtrent én gang i døgnet. Det sender ingen opplysninger om deg, og det installerer aldri noe uten at du velger det eller har slått på **Oppdater automatisk**.
+
+## Fjerne ham
+
+Slå av **Start med Windows** i **Innstillinger…**, velg **Avslutt** i menyen og slett `Strekmann.exe`. Innstillingene ligger i mappen `%APPDATA%\Strekmann`, som også kan slettes.
+
+## Bygge selv
+
+Trenger MinGW-w64, for eksempel på Ubuntu:
+
+```sh
+sudo apt install g++-mingw-w64-x86-64
+bash build.sh
+```
+
+Oppførselen ligger i `sim.h`, uten Windows-kall, og kan testes på alle systemer:
+
+```sh
+g++ -std=c++17 -O2 test.cpp -o test && ./test
+```
+
+| Fil | Innhold |
+|---|---|
+| `Strekmann.exe` | ferdig program, bygget fra denne koden |
+| `sim.h` | bevegelse, oppførsel og kroppsstillinger |
+| `main.cpp` | vinduer, tegning, meny og innstillinger |
+| `lang.h` | all tekst på norsk, engelsk og tysk |
+| `version.h` | versjonsnummeret |
+| `test.cpp` | tester |
+| `helper.cpp` | testvindu til utvikling |
