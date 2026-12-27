@@ -442,9 +442,30 @@ struct Sim {
         static const double AT[TALKS] = {2.4, 5.4, 4.1, 4.1, 4.4, 2.3, 99}, AGAIN[TALKS] = {8.4, 13.6, 12.6, 12.6, 10.4, LANDED, 99};   // on snow: after the jumps
         return (said == 0 && t + ahead > AT[k]) || (said == 1 && t + ahead > AGAIN[k] && dur - t > 3 && (st == DRAW || texts[k].size() > 1));
     }
+    // ---- the welcome: the first time ever he says hello and tells how to use him ----
+    int greet = 0; double greetT = 0; Texts greetings;       // the next line (from 1); when all are said he waits a little, and then shows something himself
+    void welcome(const Texts& t) { greetings = t; greet = t.empty() ? 0 : 1; wish = STAND; wishAny = false; wishVar = -1; eager = 0; }
+    bool greetsNow() const { return greet > 1 && !bubble.empty() && (st == STAND || st == WAVE); }
+    void greetStep(double dt, const World& w) {
+        if (!greet) return;
+        if (wish != STAND || wishAny || eager > 0) { greet = 0; bubbleT = std::max(bubbleT, bubbleDur - .25); return; }      // has understood it already
+        int n = (int)greetings.size(); coolMouse = std::max(coolMouse, 3.0);
+        if (greet > n) {
+            if (greetsNow()) return;
+            if (greet == n + 1) { greet++; greetT = 30; }
+            if ((greetT -= dt) < 0) { greet = 0; if (st < BALLOONS || st >= BALLOONS + TALKS) ask(DRAW); }                // unless he is already showing something
+            return;
+        }
+        if ((gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || greetsNow()) return;
+        if (lift > .5) { fall("welcome"); return; }
+        plan = 0; seeking = false; beastSays = false; bubble = greetings[greet - 1]; bubbleT = 0; bubbleDur = std::clamp(2.6 + .07 * bubble.size(), 4.0, 6.5);
+        for (auto& m : w.mons) if (m.full.l <= 0 && m.full.r > 0 && m.full.t <= 0 && m.full.b > 0 && greet > 1) face = x < m.full.r - 1.5 * H ? 1 : -1;       // towards the clock
+        go(greet == 1 ? WAVE : STAND, bubbleDur + .3); greet++;
+    }
     void talk(double dt) {
         bubbleT += dt; if (bubbleT > bubbleDur || eaten() > .97) bubble.clear();
         int k = st - BALLOONS;
+        if (greetsNow()) return;
         if (k < 0 || k >= TALKS) { bubbleT = std::max(bubbleT, bubbleDur - .25); return; }          // interrupted: it fades at once
         struct Say { double at; bool beast; const wchar_t* s; double dur; };
         static const std::vector<Say> SAY[BEASTS] = {{{2.2, true, L"Nøff! Nøff!", 1.7}}, {{.7, true, L"Trøøøt!", 1.7}}, {{.7, true, L"Voff!", 1.7}}, {{3.5, true, L"Klukk, klukk!", 1.7}},
@@ -637,6 +658,7 @@ struct Sim {
             double px = std::clamp(mvx * .45, -14 * H, 14 * H);
             y -= 2; fall("pushed", px, -6 * H);
         }
+        greetStep(dt, w);
         // notices the mouse
         bool still = st == SIT || st == STAND || (st == WALK && plan == 0);
         if (eager > 0 && (gr == TOP || gr == FLOOR) && (still || st == WALK || st == WAVE || st == SLEEP || playing(st))) {      // drops what he is doing
@@ -862,7 +884,9 @@ struct Sim {
         Pose q; double rate = 14, up = -1, turn = 0;
         auto set = [&](std::initializer_list<double> l) { int i = 0; for (double v : l) q.v[i++] = v; };
         switch (st) {
-        case STAND: set({0,.44,1,0, .02*std::sin(T*2), .12,.05,-.12,.05, .15,.12,-.18,.1}); break;
+        case STAND: if (greetsNow() && greet == 3) { set({0,.44,1,0,.08, .15,.05,-.13,.05, 1.0+.1*std::sin(t*5),.05, -.6,1.5}); break; }                  // points down at the clock
+            if (greetsNow()) { set({0,.44,1,0,.03*std::sin(t*3), .14,.05,-.14,.05, 1.1+.3*std::sin(t*5),1.0, .5-.3*std::sin(t*5),1.2}); break; }
+            set({0,.44,1,0, .02*std::sin(T*2), .12,.05,-.12,.05, .15,.12,-.18,.1}); break;
         case SIT:
             if (gr == TOP) set({0,.04,0,0, -.12+.03*std::sin(T*1.3), 1.42,1.35+.3*std::sin(T*2.6),1.36,1.3-.3*std::sin(T*2.6), -.55,.1,-.45,.1});
             else set({0,.05,0,0, -.25, 1.5,.02,1.9,1.35, -.75,.1,-.6,.1});

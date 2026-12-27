@@ -50,6 +50,7 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Hvor aktiv han er | **stille** (sitter, leser og sover, klatrer opp på et vindu av og til), **rolig** (noe nytt hvert 10. minutt, standard), **middels** (hvert 5. minutt), **aktiv** (hvert 1,5 minutt) eller **svært aktiv** (hvert halve minutt) |
 | Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
 | Prøver å fange musa | på: han løper og hopper etter musa og henger seg fast, sjeldnere jo roligere han er, og aldri på **stille**. Av: han bare vinker. Du kan også velge **Jag musa** under **Gjør noe nå** |
+| Vis velkomsten | han hilser og forteller hvordan han virker, slik han gjør aller første gang han starter |
 | Rediger snakkebobler | hva han sier. Du kan skrive flere tekster til hver bevegelse, og han velger en tilfeldig |
 | Start med Windows | starter ham sammen med PC-en |
 | Oppdater automatisk | installerer nye versjoner av seg selv når han starter. Er av fra start |

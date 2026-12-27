@@ -15,7 +15,7 @@
 using namespace Gdiplus;
 
 enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1, HK_ACT, HK_PAUSE,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000 };
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_COL = 200, C_SIZE = 300, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000 };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
@@ -33,7 +33,7 @@ static const ActItem acts[] = {{L"Jag musa",CHASE,-1},{L"Sprett med ball",BALL,-
 static const int ACTS = sizeof acts / sizeof *acts;
 
 static HINSTANCE hi; static HWND hwnd, owner, bub, dlg; static Sim sim; static World world;
-static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q', akey = 'S', pkey = 'P', level = 1; static bool quitting, paused, shown = true, hotkeyOk = true, akeyOk = true, pkeyOk = true, autoUpd;
+static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q', akey = 'S', pkey = 'P', level = 1; static bool quitting, paused, shown = true, hotkeyOk = true, akeyOk = true, pkeyOk = true, autoUpd, firstTime;
 static std::wstring ini; static UINT taskbarMsg; static HICON icon;
 static HDC mem; static HBITMAP dib; static void* bits; static int cw, ch;
 static LARGE_INTEGER freq, prevT; static double enumAge = 9, topAge = 0;
@@ -46,7 +46,7 @@ static void save() {
 }
 static void load() {
     wchar_t p[MAX_PATH]; SHGetFolderPathW(0, CSIDL_APPDATA, 0, 0, p);
-    ini = std::wstring(p) + L"\\Strekmann"; CreateDirectoryW(ini.c_str(), 0); ini += L"\\innstillinger.ini";
+    ini = std::wstring(p) + L"\\Strekmann"; firstTime = CreateDirectoryW(ini.c_str(), 0) != 0; ini += L"\\innstillinger.ini";
     auto r = [](const wchar_t* k, int d) { return (int)GetPrivateProfileIntW(L"Strekmann", k, d, ini.c_str()); };
     color = r(L"Farge", color) & 0xFFFFFF; size_ = std::clamp(r(L"Storrelse", 72), 30, 300);
     limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); akey = r(L"HurtigtastFinnPaa", 'S'); pkey = r(L"HurtigtastPause", 'P'); level = std::clamp(r(L"Aktivitetsnivaa", r(L"Aktivitet", 1) >= 2 ? 4 : 1), 0, 4);      // before 1.13 the levels were others
@@ -439,16 +439,21 @@ static void menu() {
     AppendMenuW(m, MF_POPUP, (UINT_PTR)ma, L"Gjør noe nå");
     AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, hide.c_str()); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     AppendMenuW(m, MF_POPUP, (UINT_PTR)mc, L"Farge"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ms, L"Størrelse"); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, L"Hvor aktiv han er"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mf, L"Hvor lett han faller");
-    AppendMenuW(m, (sim.catchMouse ? MF_CHECKED : 0) | (level == 0 ? MF_GRAYED : 0), C_CATCH, level == 0 ? L"Prøver å fange musa (ikke på Stille)" : L"Prøver å fange musa"); AppendMenuW(m, 0, C_TEXTS, L"Rediger snakkebobler…"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
+    AppendMenuW(m, (sim.catchMouse ? MF_CHECKED : 0) | (level == 0 ? MF_GRAYED : 0), C_CATCH, level == 0 ? L"Prøver å fange musa (ikke på Stille)" : L"Prøver å fange musa"); AppendMenuW(m, 0, C_TEXTS, L"Rediger snakkebobler…"); AppendMenuW(m, 0, C_WELCOME, L"Vis velkomsten"); AppendMenuW(m, MF_SEPARATOR, 0, 0);
     AppendMenuW(m, autoOn() ? MF_CHECKED : 0, C_AUTO, L"Start med Windows"); AppendMenuW(m, autoUpd ? MF_CHECKED : 0, C_AUTOUPD, L"Oppdater automatisk"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mt, L"Hurtigtast for å finne på noe"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mp, L"Hurtigtast for pause"); AppendMenuW(m, MF_POPUP, (UINT_PTR)mk, L"Hurtigtast for å avslutte");
     AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, MF_GRAYED, 0, L"Versjon " VER_TEXT); AppendMenuW(m, asking || fetching ? MF_GRAYED : 0, C_CHECK, L"Se etter ny versjon"); AppendMenuW(m, 0, C_QUIT, L"Avslutt");
     POINT p; GetCursorPos(&p); SetForegroundWindow(owner); TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, owner, 0); PostMessageW(owner, WM_NULL, 0, 0); DestroyMenu(m);
+}
+static void welcome() {
+    std::wstring key; for (auto& k : akeys) if (akey && akeyOk && k.v == akey) key = k.n;
+    sim.welcome({L"Hei! Jeg bor her nå.", L"Klikk på ikonet mitt ved klokka hvis du vil endre noe.", key.empty() ? L"Velg «Gjør noe nå» i menyen, så finner jeg på noe!" : L"Trykk " + key + L", så finner jeg på noe!"});
 }
 static void command(int c) {
     if (c == C_QUIT) { DestroyWindow(hwnd); return; }
     if (c == C_PAUSE) { pause(!paused); return; }
     if (c == C_UPDATE) { startUpdate(); return; }
     if (c == C_TEXTS) { editTexts(); return; }
+    if (c == C_WELCOME) { if (paused) pause(false); welcome(); return; }
     if (c == C_CHECK) { askVersion(); return; }
     if (c == C_AUTO) { setAuto(!autoOn()); return; }
     if (c == C_ANY) { if (paused) pause(false); sim.askAny(); return; }
@@ -502,7 +507,7 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
     QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&prevT);
     scan(); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     sim.H = size_; sim.x = wa.left + (wa.right - wa.left) * sim.rnd(.2, .8); sim.y = wa.top + 10; sim.fall("start");
-    tray(NIM_ADD); setKey(); draw(); ShowWindow(hwnd, SW_SHOWNOACTIVATE); SetTimer(hwnd, 1, 15, 0);
+    tray(NIM_ADD); setKey(); if (firstTime) welcome(); draw(); ShowWindow(hwnd, SW_SHOWNOACTIVATE); SetTimer(hwnd, 1, 15, 0);
     born = GetTickCount64(); checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0); if (autoUpd) SetTimer(owner, 2, 60 * 1000, 0);
     MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { if (dlg && IsDialogMessageW(dlg, &m)) continue; TranslateMessage(&m); DispatchMessageW(&m); }
     GdiplusShutdown(gt); return 0;
