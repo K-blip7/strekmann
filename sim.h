@@ -37,7 +37,7 @@ struct Figure { std::vector<Line> lines; double hx, hy, hr; std::vector<Prop> pr
 
 static const double PI = 3.14159265358979;
 static const double REACH = 1.1;            // hands above feet with the arms stretched up
-static const double UP = 1.75, DOWN = 1.15; // how far the picture reaches above and below his feet
+static const double UP = 1.95, DOWN = 1.15; // how far the picture reaches above and below his feet
 static const int DANCES = 6;                // disco, twist, can-can, robot, halling, macarena
 
 // what he says; the user can replace each list
@@ -1045,13 +1045,43 @@ struct Sim {
         if (up >= 0) lift = up; else lift *= std::exp(-14 * dt);
         if (turn == 0 && spin != 0) p.v[0] += std::remainder(spin, 2 * PI);     // interrupted: straightens up the short way
         spin = turn;
-        faceS += (face - faceS) * (1 - std::exp(-16 * dt));
+        faceS += (face - faceS) * (1 - std::exp(-16 * dt)); capStep(dt);
+    }
+
+    // ---- the Santa hat ----
+    bool cap = false;                        // wears it, unless he has something else on his head
+    Pt capP{0, 0}, capV{0, 0}, capO{0, 0}, capU{0, 0};         // where his head was, its speed, how far the tip swings out and how fast
+    bool capOn() const { return cap && !(st == COOK || st == BREAD || st == CAKE || st == SKI || st == BOARD || (st == DRAW && var == UFO && fin % 2 && act > 6.9)); }
+    void capStep(double dt) {
+        if (dt <= 0) return;
+        Figure b = body(); Pt h{x + b.hx, y + b.hy}, v{(h.x - capP.x) / dt, (h.y - capP.y) / dt};
+        if (std::hypot(h.x - capP.x, h.y - capP.y) > H) v = capV;                  // first time, or he has been moved to another place
+        capU.x += -.3 * (v.x - capV.x) - (150 * capO.x + 9 * capU.x) * dt; capU.y += -.3 * (v.y - capV.y) - (150 * capO.y + 9 * capU.y) * dt;
+        capO.x += capU.x * dt; capO.y += capU.y * dt; capP = h; capV = v;
+        double l = std::hypot(capO.x, capO.y), m = .1 * H; if (l > m) { capO.x *= m / l; capO.y *= m / l; capU.x *= .5; capU.y *= .5; }
+    }
+    // neck to the middle of the head h with radius r, f: which way he looks (-1 to 1), goes from one to the other as he turns
+    std::vector<Prop> santa(Pt neck, Pt h, double r, double f) const {
+        const uint32_t RED = 0xD8232F, WHITE = 0xFCFCFA, EDGE = 0xB4BAC4; std::vector<Prop> out;
+        double ux = h.x - neck.x, uy = h.y - neck.y, l = std::max(1e-6, std::hypot(ux, uy)); ux /= l; uy /= l; double k = r / (.115 * H);
+        auto at = [&](double fw, double up) { return Pt{h.x + (-uy * fw * f + ux * up) * r, h.y + (ux * fw * f + uy * up) * r}; };
+        auto add = [&](Prop::Kind kind, std::vector<Pt> p, uint32_t c, double w, bool halo) { Prop q; q.kind = kind; q.p = std::move(p); q.rgb = c; q.w = w * r; q.front = true; q.halo = halo; out.push_back(std::move(q)); };
+        // the tip hangs down behind him, whichever way he is turned
+        Pt back = at(-1.75, 2.3), tip{back.x + capO.x * k, back.y + .65 * r + capO.y * k}, a = at(1.02, .8), b = at(-1.02, .8);
+        if (h.y < 0) tip.y = std::min(tip.y, -.4 * r);              // lies on the ground, not in it
+        auto curve = [](Pt p, Pt c, Pt q, double s) { return Pt{(1 - s) * (1 - s) * p.x + 2 * s * (1 - s) * c.x + s * s * q.x, (1 - s) * (1 - s) * p.y + 2 * s * (1 - s) * c.y + s * s * q.y}; };
+        Pt c1 = at(.3, 3.7), c2 = at(-.75, 2.35); std::vector<Pt> p; for (int i = 0; i <= 10; i++) p.push_back(curve(a, c1, tip, i / 10.)); for (int i = 1; i <= 8; i++) p.push_back(curve(tip, c2, b, i / 8.));
+        add(Prop::AREA, p, RED, 0, true);
+        add(Prop::OVAL, {tip, {.42 * r, .42 * r}}, EDGE, 0, true); add(Prop::OVAL, {tip, {.33 * r, .33 * r}}, WHITE, 0, false);
+        add(Prop::LINE, {at(-1.08, .74), at(1.08, .74)}, EDGE, .58, true); add(Prop::LINE, {at(-1.08, .74), at(1.08, .74)}, WHITE, .42, false);
+        return out;
     }
 
     // pixels relative to the feet, y downwards
     Figure figure() const {
         Figure o = body(); double k = manScale(); addProps(o);
         if (k < 1) { double cy = -(lift + (var == DOOR && moved ? 0 : .5)) * H; for (auto& l : o.lines) { l.x0 *= k; l.x1 *= k; l.y0 = cy + (l.y0 - cy) * k; l.y1 = cy + (l.y1 - cy) * k; } o.hx *= k; o.hy = cy + (o.hy - cy) * k; o.hr *= k; o.scale = k; if (k < .04) { o.lines.clear(); o.scale = 0; } }
+        if (capOn() && o.scale > 0) { auto c = santa({o.lines[4].x1, o.lines[4].y1}, {o.hx, o.hy}, o.hr, faceS); o.props.insert(o.props.begin(), c.begin(), c.end()); }      // under whatever he holds up
         return o;
     }
     Figure body() const {
@@ -1103,7 +1133,7 @@ struct Sim {
             if (a > goalT() && a < 9) for (int i = 0; i < 14; i++) { double q = std::fmod((a - goalT()) * .7 + i * .13, 1); const uint32_t C[4] = {0xE0402F, 0xF7C531, 0x4CB56B, 0x3E8EDE}; oval(P(manU + .7 * std::sin(i * 2.4), 1.7 - 1.5 * q), .025, .018, C[i % 4], true, false, 1 - q); }
             break; }
         case TWIN: { if (past.empty()) break; auto& L = past.front().second; const uint32_t C = 0x3E8EDE; if (a > home + .7) break; Pt c = P(u, up); auto M = [&](double px, double py) { return Pt{c.x - px * size, c.y + py * size}; };
-            for (int pass = 0; pass < 2; pass++) { for (auto& l : L) add(Prop::LINE, {M(l.x0, l.y0), M(l.x1, l.y1)}, C, .062 * size, true, !pass); auto& n = L[4]; double dx = n.x1 - n.x0, dy = n.y1 - n.y0, z = std::max(1.0, std::hypot(dx, dy)); Pt h{n.x1 + dx / z * .115 * H, n.y1 + dy / z * .115 * H}; std::vector<Pt> r; for (int i = 0; i <= 18; i++) { double b = 2 * PI * i / 18; r.push_back(M(h.x + .115 * H * std::cos(b), h.y + .115 * H * std::sin(b))); } add(Prop::LINE, r, C, .062 * size, true, !pass); }
+            for (int pass = 0; pass < 2; pass++) { for (auto& l : L) add(Prop::LINE, {M(l.x0, l.y0), M(l.x1, l.y1)}, C, .062 * size, true, !pass); auto& n = L[4]; double dx = n.x1 - n.x0, dy = n.y1 - n.y0, z = std::max(1.0, std::hypot(dx, dy)); Pt h{n.x1 + dx / z * .115 * H, n.y1 + dy / z * .115 * H}; std::vector<Pt> r; for (int i = 0; i <= 18; i++) { double b = 2 * PI * i / 18; r.push_back(M(h.x + .115 * H * std::cos(b), h.y + .115 * H * std::sin(b))); } add(Prop::LINE, r, C, .062 * size, true, !pass); if (pass && cap) for (auto& q : santa(M(n.x1, n.y1), M(h.x, h.y), .115 * H * size, -faceS)) add(q.kind, q.p, q.rgb, q.w / H, true, q.halo); }
             if (a > 10.2 && a < 10.7) { double q = (a - 10.2) / .5; Pt m = P(0, 1.08); for (int i = 0; i < 7; i++) { double b = 2 * PI * i / 7; add(Prop::LINE, {{m.x + (.05 + .12 * q) * H * std::cos(b), m.y + (.05 + .12 * q) * H * std::sin(b)}, {m.x + (.1 + .18 * q) * H * std::cos(b), m.y + (.1 + .18 * q) * H * std::sin(b)}}, 0xF5B414, .025, true, true, 1 - q); } }
             break; }
         case OOPS: if (a > 4.3 && a < 5.6) add(Prop::LINE, {{hand.x - .06 * H, hand.y}, {hand.x + .06 * H, hand.y}}, 0xF2C14E, .09, true); break;

@@ -47,6 +47,7 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Gjør noe nå | ber ham gjøre en bestemt ting med en gang |
 | Pause | gjemmer ham til du slår det av igjen |
 | Farge og Størrelse | ni farger eller din egen, og fire størrelser |
+| Nisselue | **i desember** (standard), **alltid** eller **aldri** |
 | Hvor aktiv han er | **stille** (sitter, leser og sover, klatrer opp på et vindu av og til), **rolig** (noe nytt hvert 10. minutt, standard), **middels** (hvert 5. minutt), **aktiv** (hvert 1,5 minutt) eller **svært aktiv** (hvert halve minutt) |
 | Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
 | Prøver å fange musa | på: han løper og hopper etter musa og henger seg fast, sjeldnere jo roligere han er, og aldri på **stille**. Av: han bare vinker. Du kan også velge **Jag musa** under **Gjør noe nå** |
