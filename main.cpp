@@ -266,7 +266,7 @@ static void draw() {
 // ---- speech bubble: a window of its own, so it can be any size and stay on the screen ----
 static void drawBubble() {
     static bool up = false; if (sim.bubble.empty() || !shown) { if (up) ShowWindow(bub, SW_HIDE); up = false; return; }
-    double H = sim.H, dpi = dpiScale(); Figure f = sim.figure(); { Pt v = sim.voice(f); f.hx = v.x; f.hy = v.y; } const Mon* m = sim.monAt(world, sim.x, sim.y - H / 2); if (!m) return;
+    double H = sim.H, dpi = dpiScale(); Figure f = sim.figure(); double manX = sim.x + f.hx, manY = sim.y + f.hy, manR = f.hr + H * .06; { Pt v = sim.voice(f); f.hx = v.x; f.hy = v.y; } const Mon* m = sim.monAt(world, sim.x, sim.y - H / 2); if (!m) return;
     float em = float(std::max(14 * dpi, H * .19)), pad = em * .65f, e = float(std::max(1.5, H * .022)), maxW = float(std::min(em * 15., (m->full.r - m->full.l) * .6));
     static FontFamily segoe(L"Segoe UI"); const FontFamily* ff = segoe.IsAvailable() ? &segoe : FontFamily::GenericSansSerif();
     Font font(ff, em, FontStyleRegular, UnitPixel); StringFormat sf; sf.SetAlignment(StringAlignmentCenter);
@@ -276,6 +276,7 @@ static void drawBubble() {
     double L = m->full.l + 4, R = m->full.r - 4 - w, top = m->full.t + 4, bx = hx - w / 2 + sim.face * w * .25, by = hy - r - H * .22 - h; int sd = 0;
     if (sim.st == DRAW && !sim.beastSays && !sim.moved) by = std::min(by, sim.y - 1.48 * H - h);      // clear of the board
     if (sim.st == BALLOONS || by < top) { sd = (sim.face > 0) == (sim.st == BALLOONS) ? -1 : 1; if (sd > 0 ? hx + r + H * .5 > R : hx - r - H * .5 - w < L) sd = -sd; bx = sd > 0 ? hx + r + H * .5 : hx - r - H * .5 - w; by = hy - h * .7; }
+    if (sim.beastSays && f.scale > .5 && bx < manX + manR && bx + w > manX - manR && by < manY + manR && by + h > manY - manR) bx = hx > manX ? manX + manR : manX - manR - w;      // not in front of his face
     bx = std::clamp(bx, L, std::max(L, R)); by = std::max(by, top);
     double cx = std::clamp(hx, bx + h * .5, bx + w - h * .5), cy = by + h / 2, tx = sd ? hx + sd * (r + H * .06) : hx + (bx + w / 2 > hx ? 1 : -1) * f.hr * .5, ty = sd ? hy : hy - r;    // the tail points at his mouth
     if (sd) cx = sd > 0 ? bx + h * .4 : bx + w - h * .4;
@@ -392,7 +393,7 @@ static void tick() {
     bool show = !fullscreenHere();
     if (show != shown) { shown = show; ShowWindow(hwnd, show ? SW_SHOWNOACTIVATE : SW_HIDE); }
     drawBubble();
-    if (shown) { draw(); if (topAge > 1) { topAge = 0; SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
+    if (shown) { draw(); if (topAge > 1) { topAge = 0; bool talks = IsWindowVisible(bub); if (talks) SetWindowPos(bub, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); SetWindowPos(hwnd, talks ? bub : HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }      // what is said stays in front
     bool calm = (sim.st == SIT || sim.st == STAND) && sim.t > 1 && sim.wv < 5;
     SetTimer(hwnd, 1, sim.st == SLEEP && sim.wv < 5 ? 60 : calm ? 30 : 15, 0);
 }
