@@ -16,7 +16,7 @@
 using namespace Gdiplus;
 
 enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1, HK_ACT, HK_PAUSE,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_SET, C_COL = 200, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000, C_CAP = 1100, C_LANG = 1150, C_TAB = 1200, C_SIZE, C_KEYS, C_AKEYS, C_PKEYS, C_VER, C_NOTE, C_LANGS, M_REBUILD = WM_APP + 20 };
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_SET, C_COL = 200, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000, C_CAP = 1100, C_LANG = 1150, C_MODE = 1160, C_TIME = 1170, C_TAB = 1200, C_SIZE, C_KEYS, C_AKEYS, C_PKEYS, C_VER, C_NOTE, C_LANGS, C_TIMES, M_REBUILD = WM_APP + 20 };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
@@ -24,6 +24,9 @@ struct IntItem { const wchar_t* n; int v; };
 static const IntItem limits[] = {{L"Lett",700},{L"Normalt",1200},{L"Holder seg godt fast",2200}};
 static const IntItem levels[] = {{L"Stille",0},{L"Rolig",1},{L"Middels",2},{L"Aktiv",3},{L"Svært aktiv",4}};
 static const IntItem caps[] = {{L"I desember",1},{L"Alltid",2},{L"Aldri",0}};      // the Santa hat
+static const IntItem modes[] = {{L"Alltid her",Sim::HERE},{L"På besøk",Sim::VISITS},{L"Pomodoro",Sim::POMODORO}};
+struct TimeItem { const wchar_t* n; const wchar_t* key; int v[5], now; };     // minutes to choose between: visits, work, break, long break
+static TimeItem times[] = {{L"Kommer innom",L"BesokMinutter",{10,20,30,60,120},30},{L"Jobb",L"PomodoroJobb",{15,20,25,45,60},25},{L"Kort pause",L"PomodoroPause",{3,5,10,15,20},5},{L"Lang pause",L"PomodoroLangPause",{10,15,20,30,45},15}};
 static const IntItem keys[] = {{L"Ctrl+Alt+Q",'Q'},{L"Ctrl+Alt+X",'X'},{L"Ctrl+Alt+F12",VK_F12},{L"Ingen",0}};
 
 static const IntItem akeys[] = {{L"Ctrl+Alt+S",'S'},{L"Ctrl+Alt+D",'D'},{L"Ctrl+Alt+F11",VK_F11},{L"Ingen",0}};   // makes him do something
@@ -43,10 +46,23 @@ static void pickLang() {                        // 0: the language Windows is sh
     int w = PRIMARYLANGID(GetUserDefaultUILanguage()); lang = wantLang ? wantLang - 1 : w == LANG_NORWEGIAN ? NO : w == LANG_GERMAN ? DE : EN;
 }
 static void saveBags() { std::string s = sim.packBags(); WritePrivateProfileStringW(L"Strekmann", L"Bunke", std::wstring(s.begin(), s.end()).c_str(), ini.c_str()); }      // what he has left to do before anything is repeated
+// takes the chosen times into use; what is left of the one that is running now is changed as much
+static double minute() {
+#ifdef STREK_TEST
+    if (auto e = _wgetenv(L"STREK_MINUTT")) return _wtof(e);
+#endif
+    return 60;
+}
+static void setTimes() {
+    double old = sim.mode == Sim::VISITS ? sim.visitEvery : !sim.onBreak ? sim.workFor : sim.longBreak() ? sim.longFor : sim.breakFor, m = minute();
+    sim.visitEvery = times[0].now * m; sim.workFor = times[1].now * m; sim.breakFor = times[2].now * m; sim.longFor = times[3].now * m;
+    double now = sim.mode == Sim::VISITS ? sim.visitEvery : !sim.onBreak ? sim.workFor : sim.longBreak() ? sim.longFor : sim.breakFor;
+    if (sim.mode == Sim::VISITS) sim.left *= now / old; else sim.left = std::max(1.0, sim.left + now - old);
+}
 static void save() {
     saveBags();
     auto w = [](const wchar_t* k, int v) { WritePrivateProfileStringW(L"Strekmann", k, std::to_wstring(v).c_str(), ini.c_str()); };
-    w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"HurtigtastFinnPaa", akey); w(L"HurtigtastPause", pkey); w(L"Aktivitetsnivaa", level); w(L"FangMusa", sim.catchMouse); w(L"OppdaterAutomatisk", autoUpd); w(L"Nisselue", cap_); w(L"Spraak", wantLang);
+    w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"HurtigtastFinnPaa", akey); w(L"HurtigtastPause", pkey); w(L"Aktivitetsnivaa", level); w(L"FangMusa", sim.catchMouse); w(L"OppdaterAutomatisk", autoUpd); w(L"Nisselue", cap_); w(L"Spraak", wantLang); w(L"Modus", sim.mode); for (auto& k : times) w(k.key, k.now);
 }
 static void load() {
     wchar_t p[MAX_PATH]; SHGetFolderPathW(0, CSIDL_APPDATA, 0, 0, p);
@@ -56,6 +72,8 @@ static void load() {
     limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); akey = r(L"HurtigtastFinnPaa", 'S'); pkey = r(L"HurtigtastPause", 'P'); level = std::clamp(r(L"Aktivitetsnivaa", r(L"Aktivitet", 1) >= 2 ? 4 : 1), 0, 4);      // before 1.13 the levels were others
     wchar_t bags[512]; GetPrivateProfileStringW(L"Strekmann", L"Bunke", L"", bags, 512, ini.c_str()); std::string bs; for (wchar_t* q = bags; *q; q++) bs += (char)*q; sim.unpackBags(bs);
     sim.setLevel(level); sim.catchMouse = r(L"FangMusa", 1) != 0; autoUpd = r(L"OppdaterAutomatisk", 0) != 0; cap_ = std::clamp(r(L"Nisselue", 1), 0, 2); wantLang = std::clamp(r(L"Spraak", 0), 0, 3); pickLang();
+    for (auto& k : times) k.now = std::clamp(r(k.key, k.now), 1, 600);
+    setTimes(); if (int mo = std::clamp(r(L"Modus", 0), 0, 2)) sim.setMode(mo);
 }
 static const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static bool autoOn() { return RegGetValueW(HKEY_CURRENT_USER, RUNKEY, L"Strekmann", RRF_RT_REG_SZ, 0, 0, 0) == ERROR_SUCCESS; }
@@ -370,9 +388,10 @@ static void editTexts() {
     dlgWords(); dlgShow(); ShowWindow(dlg, SW_SHOW); SetForegroundWindow(dlg); SetFocus(ed);
 }
 
+static void tip();
 static void tick() {
     LARGE_INTEGER n; QueryPerformanceCounter(&n); double dt = double(n.QuadPart - prevT.QuadPart) / freq.QuadPart; prevT = n;
-    if (dt > .5) dt = .016;                        // back from sleep mode
+    if (dt > .5) { if (dt < 30 && sim.mode != Sim::HERE) sim.left -= dt - .016; dt = .016; }      // back from sleep mode, or the PC was very busy
     enumAge += dt; topAge += dt;
     bool busy = sim.gr == AIR || sim.st == WALK || sim.st == CLIMB || sim.st == LADDER || sim.st == CHASE || sim.rides(sim.st);
     if (enumAge > (busy ? .03 : .1)) { scan(); enumAge = 0; }
@@ -398,18 +417,26 @@ static void tick() {
     static St ls = SPLAT; static FILE* lf = _wfopen(L"strek.log", L"w");
     if (sim.st != ls) { ls = sim.st; fprintf(lf, "%.2f %s gr=%d win=%p x=%.0f y=%.0f %s\n", sim.clock, stName[sim.st], sim.gr, (void*)sim.win, sim.x, sim.y, sim.reason.c_str()); fflush(lf); }
 #endif
-    bool show = !fullscreenHere();
+    sim.hold = fullscreenHere(); bool show = !sim.hold && sim.st != GONE; tip();
     if (show != shown) { shown = show; ShowWindow(hwnd, show ? SW_SHOWNOACTIVATE : SW_HIDE); }
     drawBubble();
     if (shown) { draw(); if (topAge > 1) { topAge = 0; bool talks = IsWindowVisible(bub); if (talks) SetWindowPos(bub, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); SetWindowPos(hwnd, talks ? bub : HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }      // what is said stays in front
     bool calm = (sim.st == SIT || sim.st == STAND) && sim.t > 1 && sim.wv < 5;
-    SetTimer(hwnd, 1, sim.st == SLEEP && sim.wv < 5 ? 60 : calm ? 30 : 15, 0);
+    SetTimer(hwnd, 1, sim.st == GONE ? 200 : sim.st == SLEEP && sim.wv < 5 ? 60 : calm ? 30 : 15, 0);
 }
 
+static std::wstring tipNow;
+static std::wstring tipText() {                  // what the icon by the clock says: in pomodoro how long there is left
+    if (paused) return tr(L"Strekmann (pause)");
+    std::wstring left = std::to_wstring(std::max(1, (int)std::ceil(sim.left / minute())));
+    if (sim.mode == Sim::POMODORO) return sim.onBreak ? tr(L"Pause: %1 min igjen", left) : tr(L"Jobb: %1 min igjen (runde %2 av 4)", left, std::to_wstring(sim.round));
+    return sim.st == GONE ? tr(L"Strekmann er ute på tur") : L"Strekmann";
+}
 static void tray(DWORD op) {
     NOTIFYICONDATAW d{}; d.cbSize = sizeof d; d.hWnd = owner; d.uID = 1; d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP; d.uCallbackMessage = M_TRAY; d.hIcon = icon;
-    lstrcpyW(d.szTip, paused ? tr(L"Strekmann (pause)") : L"Strekmann"); Shell_NotifyIconW(op, &d);
+    tipNow = tipText(); lstrcpynW(d.szTip, tipNow.c_str(), 128); Shell_NotifyIconW(op, &d);
 }
+static void tip() { if (tipText() != tipNow) tray(NIM_MODIFY); }
 static void pause(bool on) {
     paused = on; tray(NIM_MODIFY);
     if (on) { KillTimer(hwnd, 1); ShowWindow(hwnd, SW_HIDE); shown = false; drawBubble(); }
@@ -441,7 +468,7 @@ static int groupOf(St s) {
     switch (s) { case COOK: case BREAD: case CAKE: return 1; case BALLOONS: case CAR: case SKI: case BOARD: return 2; case SING: case MAGIC: case DANCE: return 3; case WORK: case READ: case SLEEP: return 4; case DRAW: return 5; default: return 0; }
 }
 static void menu() {
-    HMENU m = CreatePopupMenu(), ma = CreatePopupMenu(), ml = CreatePopupMenu(), g[6]; for (auto& k : g) k = CreatePopupMenu();
+    HMENU m = CreatePopupMenu(), ma = CreatePopupMenu(), ml = CreatePopupMenu(), mm = CreatePopupMenu(), g[6]; for (auto& k : g) k = CreatePopupMenu();
     if (newest > verNum("\"" VER_TEXT "\"")) {
         news = tr(fetching ? L"Laster ned versjon %1…" : L"★ Oppdater til versjon %1 og start på nytt", verText(newest));
         if (fetching) AppendMenuW(m, MF_GRAYED, C_UPDATE, news.c_str()); else AppendMenuW(m, MF_OWNERDRAW, C_UPDATE, 0); SetMenuDefaultItem(m, C_UPDATE, FALSE); AppendMenuW(m, MF_SEPARATOR, 0, 0);
@@ -452,7 +479,8 @@ static void menu() {
     for (int i = 0; i < ACTS; i++) AppendMenuW(g[groupOf(acts[i].s)], 0, C_ACT + i, tr(acts[i].n));
     for (int i = 0; i < 6; i++) AppendMenuW(ma, MF_POPUP, (UINT_PTR)g[i], tr(groupName[i]));
     for (int i = 0; i < 5; i++) AppendMenuW(ml, levels[i].v == level ? MF_CHECKED : 0, C_LEVEL + i, tr(levels[i].n));
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)ma, tr(L"Gjør noe nå")); AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, hide.c_str()); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, tr(L"Hvor aktiv han er"));
+    for (int i = 0; i < 3; i++) AppendMenuW(mm, modes[i].v == sim.mode ? MF_CHECKED : 0, C_MODE + i, tr(modes[i].n));
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)mm, tr(L"Modus")); AppendMenuW(m, MF_POPUP, (UINT_PTR)ma, tr(L"Gjør noe nå")); AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, hide.c_str()); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, tr(L"Hvor aktiv han er"));
     AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, 0, C_SET, tr(L"Innstillinger…")); AppendMenuW(m, MF_SEPARATOR, 0, 0); AppendMenuW(m, 0, C_QUIT, tr(L"Avslutt"));
     POINT p; GetCursorPos(&p); SetForegroundWindow(owner); TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, owner, 0); PostMessageW(owner, WM_NULL, 0, 0); DestroyMenu(m);
 }
@@ -489,6 +517,8 @@ static void command(int c) {
         setKey(); if (!(hide ? pkeyOk : act ? akeyOk : hotkeyOk)) MessageBoxW(setw, tr(L"Den hurtigtasten er allerede i bruk av et annet program. Velg en annen."), L"Strekmann", MB_ICONINFORMATION);
     }
     else if (c >= C_LEVEL && c < C_LEVEL + 5) { level = levels[c - C_LEVEL].v; sim.setLevel(level); }
+    else if (c >= C_MODE && c < C_MODE + 3) { if (paused) pause(false); sim.setMode(modes[c - C_MODE].v); }
+    else if (c >= C_TIME && c < C_TIME + 20) { times[(c - C_TIME) / 5].now = times[(c - C_TIME) / 5].v[(c - C_TIME) % 5]; setTimes(); }
     else if (c >= C_LANG && c < C_LANG + 4) setLang(c - C_LANG);
     else if (c >= C_CAP && c < C_CAP + 3) cap_ = caps[c - C_CAP].v;
     else if (c >= C_FALL && c < C_FALL + 3) limit_ = limits[c - C_FALL].v;
@@ -496,11 +526,11 @@ static void command(int c) {
     save();
 }
 
-// ---- the settings window: three tabs, and everything takes effect at once. The controls have the same numbers as the commands ----
-static std::vector<HWND> setPage[3]; static HFONT setFont, setBold; static int setTab, setDpi = 96;
+// ---- the settings window: four tabs, and everything takes effect at once. The controls have the same numbers as the commands ----
+static std::vector<HWND> setPage[4]; static HFONT setFont, setBold; static int setTab, setDpi = 96;
 static bool ownColor() { for (auto& k : cols) if (k.c == color) return false; return true; }
 static void setShow() {
-    for (int i = 0; i < 3; i++) for (HWND k : setPage[i]) ShowWindow(k, i == setTab && (GetDlgCtrlID(k) != C_COL + 9 || ownColor()) ? SW_SHOWNA : SW_HIDE);
+    for (int i = 0; i < 4; i++) for (HWND k : setPage[i]) ShowWindow(k, i == setTab && (GetDlgCtrlID(k) != C_COL + 9 || ownColor()) ? SW_SHOWNA : SW_HIDE);
 }
 static void setSync() {                      // shows how everything is now, wherever it was changed
     if (!setw || quitting) return;
@@ -511,6 +541,8 @@ static void setSync() {                      // shows how everything is now, whe
     HWND k = GetDlgItem(setw, C_CATCH); if ((IsWindowEnabled(k) != 0) != (level != 0)) { EnableWindow(k, level != 0); SetWindowTextW(k, tr(level ? L"Prøver å fange musa" : L"Prøver å fange musa (ikke på Stille)")); }
     for (int i = 0; i < 4; i++) { if (keys[i].v == key_) SendDlgItemMessageW(setw, C_KEYS, CB_SETCURSEL, i, 0); if (akeys[i].v == akey) SendDlgItemMessageW(setw, C_AKEYS, CB_SETCURSEL, i, 0); if (pkeys[i].v == pkey) SendDlgItemMessageW(setw, C_PKEYS, CB_SETCURSEL, i, 0); }
     SendDlgItemMessageW(setw, C_LANGS, CB_SETCURSEL, wantLang, 0);
+    for (int i = 0; i < 3; i++) check(C_MODE + i, modes[i].v == sim.mode);
+    for (int i = 0; i < 4; i++) { int at = -1; for (int j = 0; j < 5; j++) if (times[i].v[j] == times[i].now) at = j; SendDlgItemMessageW(setw, C_TIMES + i, CB_SETCURSEL, at, 0); }
     if (SendDlgItemMessageW(setw, C_SIZE, TBM_GETPOS, 0, 0) != std::clamp(size_, 30, 200)) SendDlgItemMessageW(setw, C_SIZE, TBM_SETPOS, TRUE, size_);
     EnableWindow(GetDlgItem(setw, C_CHECK), !asking && !fetching); int mine = verNum("\"" VER_TEXT "\"");
     SetDlgItemTextW(setw, C_VER, newest > mine ? tr(L"Versjon %1 er klar", verText(newest)).c_str() : tr(L"Du har versjon %1", verText(mine)).c_str());
@@ -530,7 +562,7 @@ static void setBuild(int dpi) {                  // all text goes through tr() i
     auto radio = [&](const wchar_t* t, bool first, int x, int y, int w, int id) { add(L"BUTTON", t, BS_AUTORADIOBUTTON | (first ? WS_GROUP | WS_TABSTOP : 0), x, y, w, 24, id); };
     auto button = [&](const wchar_t* t, int x, int y, int w, int id) { return add(L"BUTTON", t, WS_TABSTOP | WS_GROUP, x, y, w, 30, id); };
     HWND tab = add(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, 12, 12, 396, 408, C_TAB);
-    for (int i = 0; i < 3; i++) { std::wstring name = std::wstring(L"  ") + tr(i == 0 ? L"Utseende" : i == 1 ? L"Oppførsel" : L"Generelt") + L"  "; TCITEMW it{}; it.mask = TCIF_TEXT; it.pszText = &name[0]; SendMessageW(tab, TCM_INSERTITEMW, i, (LPARAM)&it); } SendMessageW(tab, TCM_SETCURSEL, setTab, 0);
+    for (int i = 0; i < 4; i++) { std::wstring name = std::wstring(L"  ") + tr(i == 0 ? L"Utseende" : i == 1 ? L"Oppførsel" : i == 2 ? L"Modus" : L"Generelt") + L"  "; TCITEMW it{}; it.mask = TCIF_TEXT; it.pszText = &name[0]; SendMessageW(tab, TCM_INSERTITEMW, i, (LPARAM)&it); } SendMessageW(tab, TCM_SETCURSEL, setTab, 0);
     page = 0;
     head(L"Farge", 56); for (int i = 0; i < 10; i++) add(L"BUTTON", i < 9 ? cols[i].n : L"Egen farge", BS_OWNERDRAW | WS_TABSTOP | WS_GROUP, 28 + i * 35, 80, 34, 34, C_COL + i);
     button(L"Egen farge…", 30, 122, 130, C_CUSTOM);
@@ -544,8 +576,16 @@ static void setBuild(int dpi) {                  // all text goes through tr() i
     for (int i = 0; i < 5; i++) add(L"STATIC", note[i], WS_GROUP, 150, 82 + 26 * i, 240, 22, C_NOTE);
     head(L"Hvor lett han faller", 224); for (int i = 0; i < 3; i++) radio(limits[i].n, !i, i == 0 ? 30 : i == 1 ? 104 : 204, 248, i == 0 ? 70 : i == 1 ? 96 : 180, C_FALL + i);
     head(L"Annet", 288); add(L"BUTTON", L"Prøver å fange musa", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 312, 364, 24, C_CATCH); button(L"Rediger snakkebobler…", 30, 344, 190, C_TEXTS);
+    auto list = [&](int y, int id, int w = 150) { return add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, 150, y, w, 200, id); };
     page = 2;
-    head(L"Språk", 58, 100); auto list = [&](int y, int id) { return add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, 150, y, 150, 200, id); };
+    head(L"Modus", 56); const wchar_t* what[] = {L"På skjermen hele tiden", L"Kommer innom av og til", L"Borte når du jobber"};
+    for (int i = 0; i < 3; i++) radio(modes[i].n, !i, 30, 80 + 26 * i, 112, C_MODE + i);
+    for (int i = 0; i < 3; i++) add(L"STATIC", what[i], WS_GROUP, 146, 82 + 26 * i, 256, 22, C_NOTE);
+    head(L"På besøk", 176); head(L"Pomodoro", 246);
+    for (int i = 0; i < 4; i++) { int y = i ? 239 + 31 * i : 200; add(L"STATIC", times[i].n, WS_GROUP, 30, y + 4, 118, 22, 0); HWND c = list(y, C_TIMES + i, 190); for (int v : times[i].v) SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)tr(i ? L"%1 min" : L"ca. hvert %1. minutt", std::to_wstring(v)).c_str()); }
+    add(L"STATIC", L"Den lange pausen kommer etter fire runder.", WS_GROUP, 30, 370, 350, 22, C_NOTE);
+    page = 3;
+    head(L"Språk", 58, 100);
     HWND la = list(54, C_LANGS); for (auto n : {tr(L"Automatisk"), L"Norsk", L"English", L"Deutsch"}) SendMessageW(la, CB_ADDSTRING, 0, (LPARAM)n);        // each language by its own name
     head(L"Oppstart", 96); add(L"BUTTON", L"Start med Windows", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 118, 300, 24, C_AUTO);
     head(L"Hurtigtaster", 154); struct { const wchar_t* n; const IntItem* k; int id; } hk[] = {{L"Finn på noe", akeys, C_AKEYS}, {L"Pause", pkeys, C_PKEYS}, {L"Avslutt", keys, C_KEYS}};
@@ -581,6 +621,9 @@ static LRESULT CALLBACK setProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if ((n != CBN_SELCHANGE && n != CBN_CLOSEUP) || SendMessageW((HWND)l, CB_GETDROPPEDSTATE, 0, 0)) return 0;
             int i = (int)SendMessageW((HWND)l, CB_GETCURSEL, 0, 0); if (i < 0 || i > 3) return 0;
             if (id == C_KEYS ? keys[i].v != key_ : id == C_AKEYS ? akeys[i].v != akey : pkeys[i].v != pkey) command((id == C_KEYS ? C_KEY : id == C_AKEYS ? C_AKEY : C_PKEY) + i);
+        } else if (id >= C_TIMES && id < C_TIMES + 4) {
+            if ((n != CBN_SELCHANGE && n != CBN_CLOSEUP) || SendMessageW((HWND)l, CB_GETDROPPEDSTATE, 0, 0)) return 0;
+            int i = (int)SendMessageW((HWND)l, CB_GETCURSEL, 0, 0); if (i < 0 || i > 4) return 0; TimeItem& k = times[id - C_TIMES]; if (k.v[i] != k.now) command(C_TIME + (id - C_TIMES) * 5 + i);
         } else if (id >= C_QUIT && id < C_TAB && n == BN_CLICKED) command(id); else return 0;
         setSync(); return 0; }
     case M_REBUILD: setBuild(setDpi); InvalidateRect(h, 0, TRUE); if (GetForegroundWindow() == h) SetFocus(GetDlgItem(h, C_LANGS)); return 0;

@@ -44,12 +44,23 @@ By default he is calm: he sits, reads and sleeps, and comes up with something ab
 
 If you don't touch the PC for three minutes, he goes to sleep. He hides when you watch a film or play in full screen.
 
+## Three modes
+
+At the top of the menu, under **Mode**, you choose how much he is around:
+
+- **Always here** – he is on the screen all the time. This is how it is from the start.
+- **Visiting** – he is away most of the time. About every half hour he comes out of a door, says hello, does a thing or two and leaves again.
+- **Pomodoro** – he is away while you work for 25 minutes. Then he comes and tells you it is time for a five-minute break, and plays until it is over. After four rounds the break is a quarter of an hour, with cake. The next session starts by itself. Hold the mouse over the icon next to the clock to see how much time is left.
+
+If you ask him to do something while he is away, he comes in, does it and leaves again. Choosing the same mode once more starts the time over.
+
 ## Settings
 
 Click the icon next to the clock. It may be behind the small arrow (^).
 
 | In the menu | What it does |
 |---|---|
+| Mode | **always here** (default), **visiting** or **pomodoro**, see above |
 | Do something now | asks him to do a particular thing right away |
 | Pause | hides him until you turn it off again |
 | How active he is | **still** (sits, reads and sleeps, climbs up on a window now and then), **calm** (something new every 10 minutes, default), **medium** (every 5 minutes), **active** (every 1.5 minutes) or **very active** (every half minute) |
@@ -66,6 +77,10 @@ Click the icon next to the clock. It may be behind the small arrow (^).
 | How easily he falls | how fast you can move the window before he loses his grip |
 | Tries to catch the mouse | on: he runs and jumps after the mouse and hangs on to it, less often the calmer he is, and never when **still**. Off: he just waves. You can also choose **Chase the mouse** under **Do something now** |
 | Edit speech bubbles | what he says. You can write several texts for each thing he does, and he picks one at random |
+| **Mode** | |
+| Mode | the same as in the menu |
+| Drops by | how often he visits, from every 10 minutes to every two hours |
+| Work, short break, long break | how long the sessions and breaks in pomodoro are |
 | **General** | |
 | Language | English, Norwegian or German. **Automatic** (default) follows the language of Windows, and uses English if that is another language. Speech bubbles you have written yourself are not changed |
 | Start with Windows | starts him together with the PC |

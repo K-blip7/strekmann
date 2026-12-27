@@ -42,12 +42,23 @@ Normalerweise ist er ruhig: Er sitzt, liest und schläft, und etwa alle zehn Min
 
 Wird der PC drei Minuten lang nicht benutzt, legt er sich schlafen. Er versteckt sich, wenn du einen Film schaust oder im Vollbild spielst.
 
+## Drei Modi
+
+Oben im Menü, unter **Modus**, wählst du, wie oft er da ist:
+
+- **Immer da** – er ist die ganze Zeit auf dem Bildschirm. So ist es am Anfang.
+- **Zu Besuch** – er ist meistens weg. Etwa jede halbe Stunde kommt er aus einer Tür, sagt Hallo, macht ein oder zwei Sachen und geht wieder.
+- **Pomodoro** – er ist weg, während du 25 Minuten arbeitest. Dann kommt er, kündigt fünf Minuten Pause an und spielt, bis sie vorbei ist. Nach vier Runden dauert die Pause eine Viertelstunde, mit Kuchen. Die nächste Runde beginnt von selbst. Halte die Maus über das Symbol neben der Uhr, um zu sehen, wie viel Zeit noch bleibt.
+
+Bittest du ihn um etwas, während er weg ist, kommt er herein, macht es und geht wieder. Wählst du denselben Modus noch einmal, beginnt die Zeit von vorn.
+
 ## Einstellungen
 
 Klicke auf das Symbol neben der Uhr. Es kann hinter dem kleinen Pfeil (^) liegen.
 
 | Im Menü | Was es macht |
 |---|---|
+| Modus | **immer da** (Standard), **zu Besuch** oder **Pomodoro**, siehe oben |
 | Jetzt etwas machen | bittet ihn, sofort etwas Bestimmtes zu tun |
 | Pause | versteckt ihn, bis du es wieder ausschaltest |
 | Wie aktiv er ist | **still** (sitzt, liest und schläft, klettert ab und zu auf ein Fenster), **ruhig** (alle 10 Minuten etwas Neues, Standard), **mittel** (alle 5 Minuten), **aktiv** (alle 1,5 Minuten) oder **sehr aktiv** (jede halbe Minute) |
@@ -64,6 +75,10 @@ Klicke auf das Symbol neben der Uhr. Es kann hinter dem kleinen Pfeil (^) liegen
 | Wie leicht er fällt | wie schnell du das Fenster bewegen kannst, bevor er den Halt verliert |
 | Versucht, die Maus zu fangen | an: Er rennt und springt der Maus hinterher und hängt sich daran, seltener, je ruhiger er ist, und nie bei **still**. Aus: Er winkt nur. Du kannst auch **Die Maus jagen** unter **Jetzt etwas machen** wählen |
 | Sprechblasen ändern | was er sagt. Du kannst für alles, was er macht, mehrere Texte schreiben, und er wählt zufällig einen aus |
+| **Modus** | |
+| Modus | dasselbe wie im Menü |
+| Kommt vorbei | wie oft er zu Besuch kommt, von alle 10 Minuten bis alle zwei Stunden |
+| Arbeit, kurze Pause, lange Pause | wie lang die Runden und Pausen bei Pomodoro sind |
 | **Allgemein** | |
 | Sprache | Deutsch, Englisch oder Norwegisch. **Automatisch** (Standard) richtet sich nach der Sprache von Windows; ist das eine andere Sprache, spricht er Englisch. Sprechblasen, die du selbst geschrieben hast, werden nicht geändert |
 | Mit Windows starten | startet ihn zusammen mit dem PC |

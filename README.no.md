@@ -40,12 +40,23 @@ Som standard er han rolig: han sitter, leser og sover, og finner på noe omtrent
 
 Er PC-en urørt i tre minutter, legger han seg til å sove. Han skjuler seg når du ser film eller spiller i fullskjerm.
 
+## Tre modus
+
+Øverst i menyen, under **Modus**, velger du hvor mye han skal være der:
+
+- **Alltid her** – han er på skjermen hele tiden. Slik er det fra start.
+- **På besøk** – han er borte det meste av tiden. Omtrent hver halvtime kommer han ut av en dør, sier hei, gjør en ting eller to og går igjen.
+- **Pomodoro** – han er borte mens du jobber i 25 minutter. Så kommer han og sier fra om fem minutters pause, og leker til den er over. Etter fire runder blir pausen på et kvarter, med kake. Neste økt starter av seg selv. Hold musa over ikonet ved klokka for å se hvor lenge det er igjen.
+
+Ber du ham gjøre noe mens han er borte, kommer han inn, gjør det og går igjen. Velger du samme modus en gang til, starter tiden på nytt.
+
 ## Innstillinger
 
 Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 
 | I menyen | Hva det gjør |
 |---|---|
+| Modus | **alltid her** (standard), **på besøk** eller **pomodoro**, se over |
 | Gjør noe nå | ber ham gjøre en bestemt ting med en gang |
 | Pause | gjemmer ham til du slår det av igjen |
 | Hvor aktiv han er | **stille** (sitter, leser og sover, klatrer opp på et vindu av og til), **rolig** (noe nytt hvert 10. minutt, standard), **middels** (hvert 5. minutt), **aktiv** (hvert 1,5 minutt) eller **svært aktiv** (hvert halve minutt) |
@@ -62,6 +73,10 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
 | Prøver å fange musa | på: han løper og hopper etter musa og henger seg fast, sjeldnere jo roligere han er, og aldri på **stille**. Av: han bare vinker. Du kan også velge **Jag musa** under **Gjør noe nå** |
 | Rediger snakkebobler | hva han sier. Du kan skrive flere tekster til hver bevegelse, og han velger en tilfeldig |
+| **Modus** | |
+| Modus | det samme som i menyen |
+| Kommer innom | hvor ofte han kommer på besøk, fra hvert 10. minutt til annenhver time |
+| Jobb, kort pause, lang pause | hvor lange øktene og pausene i pomodoro er |
 | **Generelt** | |
 | Språk | norsk, engelsk eller tysk. **Automatisk** (standard) følger språket i Windows, og er det et annet språk, blir det engelsk. Snakkebobler du har skrevet selv, blir ikke endret |
 | Start med Windows | starter ham sammen med PC-en |

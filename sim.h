@@ -15,10 +15,10 @@ struct Mon { Rc full, work; };
 struct Seg { intptr_t id; double l, r, y; };  // walkable part of a window's top edge
 struct World { std::vector<Win> wins; std::vector<Mon> mons; };
 
-enum St { SIT, STAND, WALK, CLIMB, JUMP, FALL, SPLAT, CROUCH, SLEEP, WAVE, CHASE, HANG, STUMBLE, LADDER,
+enum St { SIT, STAND, WALK, CLIMB, JUMP, FALL, SPLAT, CROUCH, SLEEP, WAVE, CHASE, HANG, STUMBLE, LADDER, ENTER, LEAVE, GONE,
           BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ,
           BALLOONS, CAR, SKI, BOARD, MAGIC, DRAW, STATES };   // the last six come with a speech bubble   // things he does when he is bored
-static const char* stName[] = {"SIT","STAND","WALK","CLIMB","JUMP","FALL","SPLAT","CROUCH","SLEEP","WAVE","CHASE","HANG","STUMBLE","LADDER",
+static const char* stName[] = {"SIT","STAND","WALK","CLIMB","JUMP","FALL","SPLAT","CROUCH","SLEEP","WAVE","CHASE","HANG","STUMBLE","LADDER","ENTER","LEAVE","GONE",
     "BALL","RUN","HOP","ROPE","SING","DANCE","COOK","PLANE","BREAD","CAKE","WORK","READ","BALLOONS","CAR","SKI","BOARD","MAGIC","DRAW"};
 enum Gr { AIR, FLOOR, TOP, SIDE, MOUSE, RUNGS };
 
@@ -443,6 +443,73 @@ struct Sim {
         static const double AT[TALKS] = {2.4, 5.4, 4.1, 4.1, 4.4, 2.3, 99}, AGAIN[TALKS] = {8.4, 13.6, 12.6, 12.6, 10.4, LANDED, 99};   // on snow: after the jumps
         return (said == 0 && t + ahead > AT[k]) || (said == 1 && t + ahead > AGAIN[k] && dur - t > 3 && (st == DRAW || texts[k].size() > 1));
     }
+    // ---- the modes: always here, on a visit now and then, or away while you work and here in the breaks (pomodoro) ----
+    enum { HERE, VISITS, POMODORO };
+    int mode = HERE, round = 1; bool onBreak = false, away = false, guest = false, hold = false;      // away: he is to go; guest: here for a moment only; hold: a film is on, so no visits
+    double visitEvery = 1800, workFor = 1500, breakFor = 300, longFor = 900, left = 0, guestT = 0, breath = 0; int tricks = 0; bool party = false;
+    std::wstring line; bool sayOn = false;                      // what he is to say as soon as he stands still
+    static const int ROUNDS = 4;
+    std::wstring pick(std::initializer_list<const wchar_t*> l) { return tr(l.begin()[(size_t)(rnd() * l.size()) % l.size()]); }
+    bool longBreak() const { return onBreak && round == ROUNDS; }
+    bool inDoor() const { return st == ENTER || st == LEAVE || st == GONE; }
+    bool speaking() const { return sayOn && !bubble.empty() && (st == STAND || st == WAVE); }
+    void setMode(int m, bool quiet = false) {                   // choosing the same one again starts it afresh
+        bool was = away || st == GONE || st == LEAVE; mode = m; round = 1; onBreak = guest = party = false; line.clear();
+        if (m == HERE) { away = false; if (was && !quiet) line = tr(L"Nå blir jeg her!"); return; }
+        away = true; left = m == VISITS ? visitEvery * rnd(.7, 1.3) : workFor; wish = STAND; wishAny = false; eager = 0; greet = 0;
+        if (!was) line = tr(m == VISITS ? L"Ha det! Jeg kommer innom av og til." : L"Lykke til! Vi ses i pausen.");
+    }
+    bool asked() const { return wish != STAND || wishAny || eager > 0 || greet; }
+    bool free() const { return !asked() && line.empty() && !speaking() && plan != 3 && !seeking && (!playing(st) || resting) && (gr == TOP || gr == FLOOR) && !inDoor() && st != CHASE && st != SPLAT && st != CROUCH; }
+    void modeStep(double dt, const World& w) {
+        if (mode == HERE) { if (st == GONE) comeIn(w); return; }
+        if (asked() && !onBreak && !guest && st != LEAVE) { guest = true; guestT = 0; tricks = 0; away = false; line.clear(); }            // called in from the menu or with the hotkey
+        if (guest) {
+            guestT += dt; breath -= dt;
+            if (st == GONE) comeIn(w);
+            else if (asked() || playing(st) || inDoor()) breath = 1.2;
+            else if ((free() && breath < 0) || guestT > 180) {
+                if (tricks > 0 && guestT < 60) { tricks--; askAny(); } else { guest = false; away = true; line = mode == VISITS ? pick({L"Ha det! Vi ses!", L"Nå må jeg videre!", L"Ha det bra så lenge!"}) : tr(L"Lykke til videre!"); }
+            }
+        }
+        if (mode == VISITS) {
+            if (guest) return;
+            if ((left -= dt) > 0 || hold || idle > 60 || st != GONE) return;             // nobody there to say hello to: waits
+            left = visitEvery * rnd(.7, 1.3); guest = true; guestT = 0; breath = 1.2; tricks = rnd() < .5 ? 1 : 2; away = false; line = pick({L"Hei hei!", L"Savnet du meg?", L"Jeg var i nabolaget!", L"Bare en liten tur innom!"});
+        } else if ((left -= dt) <= 0) {
+            if (onBreak) { round = round % ROUNDS + 1; onBreak = false; left = workFor; away = true; party = false; wish = STAND; wishAny = false; eager = 0; greet = 0; line = pick({L"Tilbake til jobb!", L"Pausen er over. Lykke til!"}); }
+            else { onBreak = true; left = longBreak() ? longFor : breakFor; guest = away = false; party = longBreak(); breath = 1; line = party ? tr(L"Fire runder! Nå blir det kake!") : pick({L"Pause! Strekk på deg!", L"Pause! Hent deg noe å drikke!", L"Bra jobbet! Nå tar vi pause."}); }
+        } else if (onBreak) {
+            if (st == GONE) { comeIn(w); return; }
+            if (!free()) breath = rnd(2, 5); else if ((breath -= dt) < 0 && left > 8) { if (party) ask(CAKE); else askAny(); party = false; }
+        }
+    }
+    void comeIn(const World& w) {                               // a door on the screen where the mouse is
+        struct Way { intptr_t id; double x, y; }; std::vector<Way> c; const Mon* m = monAt(w, mx, my); if (!m) return;
+        for (int i = 0; i < 6; i++) { for (auto& q : segs(w)) if (q.r - q.l > 2.4 * H && monAt(w, (q.l + q.r) / 2, q.y) == m) c.push_back({q.id, rnd(q.l + .6 * H, q.r - 1.4 * H), q.y}); if (i % 2 && m->work.r - m->work.l > 3 * H) c.push_back({0, rnd(m->work.l + .8 * H, m->work.r - 1.4 * H), m->work.b}); }
+        plan = 0; seeking = resting = false; lift = spin = 0; vx = vy = 0; bubble.clear(); coolMouse = std::max(coolMouse, 5.0); lad = 0; beastSays = false;
+        if (c.empty()) { x = (m->work.l + m->work.r) / 2; y = m->work.t + .2 * H; fall("no-door"); return; }
+        Way k = c[(size_t)(rnd() * c.size()) % c.size()]; x = tx = stage = k.x; y = k.y; face = faceS = dirS = 1; attach(w, k.id ? TOP : FLOOR, k.id); go(ENTER, 3.6);
+    }
+    void sayStep() {
+        if (sayOn && !speaking()) sayOn = false;
+        if (line.empty() || inDoor() || (gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || greet) return;
+        if (lift > .3) { fall("says"); return; }
+        plan = 0; seeking = resting = beastSays = false; bubble = line; line.clear(); bubbleT = 0; bubbleDur = std::clamp(2.4 + .05 * bubble.size(), 3.0, 5.0); sayOn = true; coolMouse = std::max(coolMouse, 6.0); go(WAVE, bubbleDur + .3);
+    }
+    void leaveStep(const World& w) {
+        double a, b; if (!away || inDoor() || !line.empty() || speaking() || (gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || !span(w, a, b)) return;
+        if (lift > .3) { fall("leaves"); return; }
+        auto fits = [&](double d) { return x + d * .95 * H < b && x + d * .95 * H > a; };
+        if (!fits(face) && fits(-face)) face = -face;
+        plan = 0; seeking = resting = false; dirS = face; doorU = fits(face) ? .6 : 0; stage = x; go(LEAVE, 3.5);
+    }
+    double doorU = 0;                                           // how far from him the door is when he leaves
+    double doorScale() const { return st == GONE ? 0 : st == ENTER ? ease((t - 1.15) / .45) : st == LEAVE ? 1 - ease((t - 1.75) / .4) : 1; }
+    void doorStep(double dt) {
+        double was = x; if (st == ENTER) x = stage + kf(t, {{1.5, 0}, {2.3, .6}}) * H; else x = stage + dirS * kf(t, {{1, 0}, {1.8, doorU}}) * H;
+        phase += std::fabs(x - was) / H * 9; (void)dt;
+    }
     // ---- the welcome: the first time ever he says hello and tells how to use him ----
     int greet = 0; double greetT = 0; Texts greetings;       // the next line (from 1); when all are said he waits a little, and then shows something himself
     void welcome(const Texts& t) { greetings = t; greet = t.empty() ? 0 : 1; wish = STAND; wishAny = false; wishVar = -1; eager = 0; }
@@ -457,7 +524,7 @@ struct Sim {
             if ((greetT -= dt) < 0) { greet = 0; if (st < BALLOONS || st >= BALLOONS + TALKS) ask(DRAW); }                // unless he is already showing something
             return;
         }
-        if ((gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || greetsNow()) return;
+        if ((gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || inDoor() || greetsNow()) return;
         if (lift > .5) { fall("welcome"); return; }
         plan = 0; seeking = false; beastSays = false; bubble = greetings[greet - 1]; bubbleT = 0; bubbleDur = std::clamp(2.6 + .07 * bubble.size(), 4.0, 6.5);
         for (auto& m : w.mons) if (m.full.l <= 0 && m.full.r > 0 && m.full.t <= 0 && m.full.b > 0 && greet > 1) face = x < m.full.r - 1.5 * H ? 1 : -1;       // towards the clock
@@ -466,7 +533,7 @@ struct Sim {
     void talk(double dt) {
         bubbleT += dt; if (bubbleT > bubbleDur || eaten() > .97) bubble.clear();
         int k = st - BALLOONS;
-        if (greetsNow()) return;
+        if (greetsNow() || speaking()) return;
         if (k < 0 || k >= TALKS) { bubbleT = std::max(bubbleT, bubbleDur - .25); return; }          // interrupted: it fades at once
         struct Say { double at; bool beast; const wchar_t* s; double dur; };
         static const std::vector<Say> SAY[BEASTS] = {{{2.2, true, L"Nøff! Nøff!", 1.7}}, {{.7, true, L"Trøøøt!", 1.7}}, {{.7, true, L"Voff!", 1.7}}, {{3.5, true, L"Klukk, klukk!", 1.7}},
@@ -527,7 +594,7 @@ struct Sim {
         walkTo(fx); plan = 2; planId = id; seeking = true; wishT = 20; return true;
     }
     void grantWish(const World& w, double dt) {              // as soon as he has both feet on the ground, and has found room for it
-        if (wish == STAND && !wishAny) return;
+        if ((wish == STAND && !wishAny) || inDoor() || speaking() || !line.empty()) return;
         if ((wishT -= dt) < 0) { wish = STAND; wishAny = false; wishVar = -1; return; }
         double a, b;
         if ((gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || !span(w, a, b)) return;
@@ -623,6 +690,9 @@ struct Sim {
         mx = cx; my = cy; haveMouse = true;
         double ms = std::hypot(mvx, mvy);
 
+        modeStep(dt, w);
+        if (st == GONE) { x = mx; y = my; gr = AIR; win = 0; bubble.clear(); return; }      // he is wherever the user is
+
         // follow the window he is on
         if (gr == TOP || gr == SIDE) {
             const Win* q = find(w, win);
@@ -654,12 +724,12 @@ struct Sim {
 
         // pushed by the mouse
         bool grounded = gr == TOP || gr == SIDE || gr == FLOOR || gr == RUNGS;
-        if (grounded && coolKnock <= 0 && ms > 700 * k && swept(wasX, wasY)) {
+        if (grounded && coolKnock <= 0 && ms > 700 * k && doorScale() > .5 && swept(wasX, wasY)) {
             coolKnock = 1; coolMouse = std::max(coolMouse, 6.0);
             double px = std::clamp(mvx * .45, -14 * H, 14 * H);
             y -= 2; fall("pushed", px, -6 * H);
         }
-        greetStep(dt, w);
+        greetStep(dt, w); sayStep(); leaveStep(w);
         // notices the mouse
         bool still = st == SIT || st == STAND || (st == WALK && plan == 0);
         if (eager > 0 && (gr == TOP || gr == FLOOR) && (still || st == WALK || st == WAVE || st == SLEEP || playing(st))) {      // drops what he is doing
@@ -678,6 +748,8 @@ struct Sim {
         switch (st) {
         case SIT: case STAND: case WAVE:
             if (t > dur) decide(w); break;
+        case ENTER: doorStep(pdt); if (t > dur) go(STAND, .3); break;
+        case LEAVE: doorStep(pdt); if (t > dur) { go(GONE); bubble.clear(); return; } break;
         case CROUCH: case SPLAT:
             if (t > dur) {
                 if (st == SPLAT) go(CROUCH, .35);
@@ -892,6 +964,7 @@ struct Sim {
             if (gr == TOP) set({0,.04,0,0, -.12+.03*std::sin(T*1.3), 1.42,1.35+.3*std::sin(T*2.6),1.36,1.3-.3*std::sin(T*2.6), -.55,.1,-.45,.1});
             else set({0,.05,0,0, -.25, 1.5,.02,1.9,1.35, -.75,.1,-.6,.1});
             break;
+        case ENTER: case LEAVE: if (st == ENTER ? t < 1.4 || t > 2.3 : t < 1 || t > 1.85) break; set({0,.44,1,0,.06, .5*s,.15+.75*std::max(0.0,c), -.5*s,.15+.75*std::max(0.0,-c), -.5*s,.35, .5*s,.35}); break;
         case WALK: if (runUp()) { rate = 35; set({0,.44,1,0,.22, .9*s,.35+1.3*std::max(0.0,c), -.9*s,.35+1.3*std::max(0.0,-c), -1.0*s,1.4, 1.0*s,1.4}); break; }
             rate = 30; set({0,.44,1,0,.06, .5*s,.15+.75*std::max(0.0,c), -.5*s,.15+.75*std::max(0.0,-c), -.5*s,.35, .5*s,.35}); break;
         case CHASE: rate = 35; set({0,.44,1,0,.25, .85*s,.3+1.2*std::max(0.0,c), -.85*s,.3+1.2*std::max(0.0,-c), 1.9+.2*s,.3, 1.6-.2*s,.4}); break;
@@ -1080,8 +1153,8 @@ struct Sim {
 
     // pixels relative to the feet, y downwards
     Figure figure() const {
-        Figure o = body(); double k = manScale(); addProps(o);
-        if (k < 1) { double cy = -(lift + (var == DOOR && moved ? 0 : .5)) * H; for (auto& l : o.lines) { l.x0 *= k; l.x1 *= k; l.y0 = cy + (l.y0 - cy) * k; l.y1 = cy + (l.y1 - cy) * k; } o.hx *= k; o.hy = cy + (o.hy - cy) * k; o.hr *= k; o.scale = k; if (k < .04) { o.lines.clear(); o.scale = 0; } }
+        Figure o = body(); if (st == GONE) { o.lines.clear(); o.scale = 0; return o; } double k = std::min(manScale(), doorScale()); addProps(o);
+        if (k < 1) { double cy = -(lift + (inDoor() || (var == DOOR && moved) ? 0 : .5)) * H; for (auto& l : o.lines) { l.x0 *= k; l.x1 *= k; l.y0 = cy + (l.y0 - cy) * k; l.y1 = cy + (l.y1 - cy) * k; } o.hx *= k; o.hy = cy + (o.hy - cy) * k; o.hr *= k; o.scale = k; if (k < .04) { o.lines.clear(); o.scale = 0; } }
         if (capOn() && o.scale > 0) { auto c = santa({o.lines[4].x1, o.lines[4].y1}, {o.hx, o.hy}, o.hr, faceS); o.props.insert(o.props.begin(), c.begin(), c.end()); }      // under whatever he holds up
         return o;
     }
@@ -1142,12 +1215,23 @@ struct Sim {
         default: break; }
         (void)dir;
     }
+    template <class P_, class A_> void theDoor(P_ P, A_ add, double u, double y0, double z, double k, double open) const {
+        auto D = [&](double dx, double dy) { return P(u + dx * z, y0 + dy * z * k); };
+        add(Prop::AREA, {D(-.27, 0), D(-.27, 1.12), D(.27, 1.12), D(.27, 0)}, 0x7A4A22, 0, false, true); add(Prop::AREA, {D(-.21, 0), D(-.21, 1.05), D(.21, 1.05), D(.21, 0)}, open > .05 ? 0xFFE9A8 : 0x5A3517, 0, false, false);
+        double r = .21 - .42 * (1 - .75 * open), sk = .07 * open; add(Prop::AREA, {D(.21, 0), D(.21, 1.05), D(r, 1.05 + sk), D(r, -sk * .6)}, 0xB9763B, 0, false, false); add(Prop::OVAL, {D(r + .05 * (1 - .6 * open), .5), {.022 * z * H, .022 * z * H}}, 0xF7C531, 0, false, false);
+    }
     void addProps(Figure& o) const {
         if (lad > 0) {
             double u = lad * lad * (3 - 2 * lad), dx = ladTx - ladX, dy = ladTy - ladY, n = -dy / (.27 * H); Prop q; q.rgb = 0xC98A3C;
             auto at = [&](double k, double off) { return Pt{ladX + dx * k + off * H - x, ladY + dy * k - y}; };
             q.w = .028 * H; for (double k = .6 / n; k < u; k += 1 / n) { q.p = {at(k, -.15), at(k, .15)}; o.props.push_back(q); }
             q.w = .04 * H; for (double e : {-.15, .15}) { q.p = {at(0, e), at(u, e)}; o.props.push_back(q); }
+        }
+        if (st == ENTER || st == LEAVE) {
+            double k = ease(t / .6) * ease((dur - t) / .6), open = ease((t - .65) / .35) * ease((dur - .9 - t) / .4), u = st == ENTER ? 0 : doorU;
+            auto P = [&](double fx, double up) { return Pt{stage + dirS * fx * H - x, -up * H}; };
+            auto add = [&](Prop::Kind n, std::vector<Pt> p, uint32_t c, double w = 0, bool front = false, bool halo = true) { Prop q; q.kind = n; q.p = std::move(p); q.rgb = c; q.w = w * H; q.front = front; q.halo = halo; o.props.push_back(std::move(q)); };
+            if (k > .02) theDoor(P, add, u, 0, 1, k, open);
         }
         if (!playing(st)) return;
         const uint32_t WHITE = 0xFCFCFA, DARK = 0x4A5058, RED = 0xE0402F, GOLD = 0xE9A93C;
@@ -1233,9 +1317,7 @@ struct Sim {
             if (var == SWIRL && act > 7.4 && act < 9.2) for (int i = 0; i < 9; i++) { double q = std::fmod(act * 1.3 + i / 9., 1); oval(P(manU + .4 * std::sin(i * 2.4) * (.5 + q), lift + .45 + .35 * std::cos(i * 1.7) + .2 * q), .03 + .04 * q, .03 + .04 * q, 0xD5DBD4, true, true, (1 - q) * std::min(1.0, (9.2 - act) * 2)); }
             if (t <= WAKE || inside) break;
             if (var == DOOR) {                                 // on the board, and then a real one where he comes out
-                auto door = [&](double u, double y0, double z, double k, double open) { auto D = [&](double dx, double dy) { return P(u + dx * z, y0 + dy * z * k); };
-                    add(Prop::AREA, {D(-.27, 0), D(-.27, 1.12), D(.27, 1.12), D(.27, 0)}, 0x7A4A22, 0, false, true); add(Prop::AREA, {D(-.21, 0), D(-.21, 1.05), D(.21, 1.05), D(.21, 0)}, open > .05 ? 0xFFE9A8 : 0x5A3517, 0, false, false);
-                    double r = .21 - .42 * (1 - .75 * open), sk = .07 * open; add(Prop::AREA, {D(.21, 0), D(.21, 1.05), D(r, 1.05 + sk), D(r, -sk * .6)}, 0xB9763B, 0, false, false); oval(D(r + .05 * (1 - .6 * open), .5), .022 * z, .022 * z, 0xF7C531, false, false); };
+                auto door = [&](double u, double y0, double z, double k, double open) { theDoor(P, add, u, y0, z, k, open); };
                 if (!moved) { if (kb > .02) door(BX, .58 * kb, .57 * ease((t - WAKE) / .5) * (kb > .9 ? 1 : kb), 1, ease((act - 1.0) / .35) * ease((2.6 - act) / .3)); }
                 else { double k = ease((act - 3.3) / .6) * ease((dur - t) / .7); if (k > .02) door(0, 0, 1, k, ease((act - 4) / .35) * ease((6 - act) / .4)); }
                 break; }
