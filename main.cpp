@@ -16,7 +16,7 @@
 using namespace Gdiplus;
 
 enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1, HK_ACT, HK_PAUSE,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_SET, C_COL = 200, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000, C_CAP = 1100, C_LANG = 1150, C_MODE = 1160, C_TIME = 1170, C_TAB = 1200, C_SIZE, C_KEYS, C_AKEYS, C_PKEYS, C_VER, C_NOTE, C_LANGS, C_TIMES, M_REBUILD = WM_APP + 20 };
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_SET, C_COL = 200, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000, C_CAP = 1100, C_LANG = 1150, C_MODE = 1160, C_TIME = 1170, C_TAB = 1200, C_SIZE, C_KEYS, C_AKEYS, C_PKEYS, C_VER, C_NOTE, C_LANGS, C_TIMES, C_WHY = 1220, M_REBUILD = WM_APP + 20 };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
@@ -97,7 +97,7 @@ static const wchar_t* PAGE[LANGS] = {L"https://github.com/K-blip7/strekmann/blob
 static const wchar_t* MUTEX = L"Local\\StrekmannEnkel";
 static int newest; static ULONGLONG checked;    // major * 1000 + minor; time of the last answer
 static bool fetching, asking, silent; static HANDLE mutex;     // silent: an automatic update, which never shows a message
-static ULONGLONG born; static const ULONGLONG STARTUP = 10 * 60 * 1000;       // counts as "at startup": the network may come late
+static ULONGLONG born, STARTUP = 10 * 60 * 1000;       // counts as "at startup": the network may come late
 static int verNum(const char* s) {              // the first "major.minor" in quotes, 0 if there is none
     int a, b; for (; (s = strchr(s, '"')); s++) if (sscanf(s, "\"%3d.%3d\"", &a, &b) == 2 && a >= 0 && b >= 0) return a * 1000 + b;
     return 0;
@@ -106,7 +106,7 @@ static std::wstring verText(int v) { return std::to_wstring(v / 1000) + L"." + s
 static std::wstring self(const wchar_t* add = L"") { wchar_t p[MAX_PATH]; GetModuleFileNameW(0, p, MAX_PATH); return std::wstring(p) + add; }
 
 // a whole file from the repository; empty if anything went wrong or it is larger than max
-static std::string fetch(const wchar_t* path, size_t max) {
+static std::string fetch(const wchar_t* path, size_t max, DWORD* why = 0) {
     const wchar_t* host = L"raw.githubusercontent.com"; INTERNET_PORT port = INTERNET_DEFAULT_HTTPS_PORT; DWORD flags = WINHTTP_FLAG_SECURE;
 #ifdef STREK_TEST
     if (_wgetenv(L"STREK_PORT")) { host = L"127.0.0.1"; port = (INTERNET_PORT)_wtoi(_wgetenv(L"STREK_PORT")); flags = 0; }
@@ -122,8 +122,10 @@ static std::string fetch(const wchar_t* path, size_t max) {
         n = sizeof size; if (!WinHttpQueryHeaders(r, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &size, &n, WINHTTP_NO_HEADER_INDEX)) size = 0;
         char buf[16384]; DWORD got = 0;
         while ((ok = WinHttpReadData(r, buf, sizeof buf, &got)) && got && out.size() + got <= max) out.append(buf, got);
+        if (!ok) n = GetLastError(); else n = ERROR_HANDLE_EOF;
         ok = ok && !got && (!size || size == out.size());      // all of it, not a broken connection
-    }
+    } else n = code && code != 200 ? code : GetLastError();
+    if (why) *why = ok ? 0 : n;
     if (r) WinHttpCloseHandle(r);
     if (c) WinHttpCloseHandle(c);
     if (s) WinHttpCloseHandle(s);
@@ -131,6 +133,7 @@ static std::string fetch(const wchar_t* path, size_t max) {
 }
 static DWORD WINAPI versionThread(LPVOID asked) {  // asked: the user wants an answer, also when there is nothing new
     for (int i = 0; i < 20 && !DeleteFileW(self(L".gammel").c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND; i++) Sleep(250);   // left by an update
+    DeleteFileW(self(L".gammel2").c_str());
     int v = verNum(fetch(L"/K-blip7/strekmann/main/version.h", 4096).c_str()); if (v || asked) PostMessageW(owner, M_VERSION, v, (LPARAM)asked);
     return 0;
 }
@@ -148,48 +151,99 @@ static int fileVersion(const std::wstring& f) {
     if (!GetFileVersionInfoW(f.c_str(), 0, n, b.data()) || !VerQueryValueW(b.data(), L"\\", (void**)&i, &l) || !i) return 0;
     return HIWORD(i->dwFileVersionMS) * 1000 + LOWORD(i->dwFileVersionMS);
 }
-// puts the new program beside this one, and accepts it only if it is a program with the promised version
+// why the last update did not work, shown to the user together with the number Windows or the server gave
+enum { FINE, NO_FILE, NOT_YET, NO_SAVE, NO_SWAP, STOPPED };
+static const wchar_t* whyName[] = {L"", L"Nedlastingen ble stoppet", L"Den nye versjonen er ikke klar på nettet ennå", L"Får ikke lagre den nye fila i mappa", L"Får ikke byttet ut fila", L"Windows stoppet den nye versjonen"};
+static int why, whyCode; static ULONGLONG nextTry;
+static std::wstring whyText() { return !why ? std::wstring() : tr(whyName[why]) + (whyCode ? L" (" + tr(L"feil %1", std::to_wstring(whyCode)) + L")" : std::wstring()); }
+// tries for some seconds: an antivirus program often holds on to a new file while it looks at it. Returns the last error, 0 when it went well
+template <class F> static DWORD patiently(int tries, F f) { DWORD e = 0; for (int i = 0; i < tries; i++) { if (i) Sleep(250); SetLastError(0); if (f()) return 0; e = GetLastError(); if (!e) e = ERROR_GEN_FAILURE; } return e; }
+// puts the new program beside this one, and accepts it only if it is a program with at least the promised version
 static DWORD WINAPI programThread(LPVOID want) {
-    std::string d = fetch(L"/K-blip7/strekmann/main/Strekmann.exe", 30u << 20); std::wstring f = self(L".ny"); bool ok = false; DWORD n = 0;
+    std::wstring f = self(L".ny"); int bad = NO_FILE; DWORD e = 0; std::string d;
+    for (int i = 0; i < 3 && d.empty(); i++) { if (i) Sleep(2000); d = fetch(L"/K-blip7/strekmann/main/Strekmann.exe", 30u << 20, &e); }
     if (d.size() > 1024 && d[0] == 'M' && d[1] == 'Z') {
-        HANDLE h = CreateFileW(f.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-        if (h != INVALID_HANDLE_VALUE) {
-            ok = WriteFile(h, d.data(), (DWORD)d.size(), &n, 0) && n == d.size(); CloseHandle(h);
-            ok = ok && fileVersion(f) == (int)(INT_PTR)want; if (!ok) DeleteFileW(f.c_str());
+        bad = NO_SAVE; HANDLE h = INVALID_HANDLE_VALUE; DWORD n = 0;
+        e = patiently(20, [&] { h = CreateFileW(f.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0); return h != INVALID_HANDLE_VALUE; });
+        if (!e) {
+            if (!WriteFile(h, d.data(), (DWORD)d.size(), &n, 0) || n != d.size()) e = GetLastError(); CloseHandle(h);
+            if (!e) {
+                bad = STOPPED; int v = 0;
+                e = patiently(40, [&] { HANDLE q = CreateFileW(f.c_str(), GENERIC_READ | DELETE, 0, 0, OPEN_EXISTING, 0, 0); if (q == INVALID_HANDLE_VALUE) return false; CloseHandle(q); return (v = fileVersion(f)) != 0; });      // nobody else holds it any more
+                if (!e) bad = v >= (int)(INT_PTR)want ? FINE : NOT_YET;
+                if (!bad) {                        // the one in use must be free to be renamed too; waited for here, where nothing stands still meanwhile
+                    e = patiently(40, [&] { HANDLE q = CreateFileW(self().c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING, 0, 0); if (q == INVALID_HANDLE_VALUE) return false; CloseHandle(q); return true; });
+                    if (e) bad = NO_SWAP;
+                }
+            }
+            if (bad) DeleteFileW(f.c_str());
         }
     }
-    PostMessageW(owner, M_FETCHED, ok, 0); return 0;
+    PostMessageW(owner, M_FETCHED, bad, e); return 0;
 }
 static void startUpdate(bool byItself = false) {
     if (fetching) { if (!byItself) silent = false; return; }
     silent = byItself;
     HANDLE t = CreateThread(0, 0, programThread, (LPVOID)(INT_PTR)newest, 0, 0); if (t) { fetching = true; CloseHandle(t); }
 }
+static double idleTime() {
+    LASTINPUTINFO li{sizeof li}; GetLastInputInfo(&li); double s = (GetTickCount() - li.dwTime) / 1000.0;
+#ifdef STREK_TEST
+    if (auto e = _wgetenv(L"STREK_IDLE")) s = _wtof(e);
+#endif
+    return s;
+}
+// a good time to start again by himself: never while he is hidden, a film is on or the user is in his windows;
+// right after he has started, and later only when he is away or nobody is at the PC
+static bool goodTime() {
+    if (paused || dlg || setw || sim.hold || sim.greet) return false;
+    return GetTickCount64() - born < STARTUP || sim.st == GONE || idleTime() > 60;
+}
+static void updateByItself() {
+    if (autoUpd && !fetching && newest > verNum("\"" VER_TEXT "\"") && GetTickCount64() >= nextTry && goodTime()) startUpdate(true);
+}
+// the time that is left and the rest of the mode go on in the new program
+static void carryOver() {
+    std::wstring v = std::to_wstring(GetTickCount64() / 1000) + L" " + std::to_wstring(sim.mode) + L" " + std::to_wstring(sim.round) + L" " + std::to_wstring(sim.onBreak) + L" " + std::to_wstring((int)sim.left) + L" " + std::to_wstring(sim.st == GONE);
+    WritePrivateProfileStringW(L"Strekmann", L"Fortsett", v.c_str(), ini.c_str());
+}
+static void goOn() {
+    wchar_t b[128]; GetPrivateProfileStringW(L"Strekmann", L"Fortsett", L"", b, 128, ini.c_str()); if (!*b) return;
+    WritePrivateProfileStringW(L"Strekmann", L"Fortsett", 0, ini.c_str());
+    int at, mode, round, brk, left, gone, now = int(GetTickCount64() / 1000);
+    if (swscanf(b, L"%d %d %d %d %d %d", &at, &mode, &round, &brk, &left, &gone) != 6 || mode != sim.mode || mode == Sim::HERE || now < at || now - at > 120 || round < 1 || round > Sim::ROUNDS || left < 0 || left > 100000) return;
+    sim.round = round; sim.onBreak = mode == Sim::POMODORO && brk; sim.left = std::max(1, left - (now - at)); sim.line.clear(); sim.away = !sim.onBreak;
+    if (gone) sim.go(GONE);
+}
 // swaps the files and starts the new one; everything is put back if a step fails
-static void finishUpdate(bool ok) {
+static void finishUpdate(int bad, DWORD e) {
     std::wstring me = self(), old = me + L".gammel", fresh = me + L".ny"; fetching = false;
-    if (silent && (dlg || setw || !autoUpd)) { DeleteFileW(fresh.c_str()); return; }           // not while the user is writing texts or changing settings
-    if (ok) {
-        if ((ok = MoveFileExW(me.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING))) {   // a running program may be renamed, not overwritten
-            if ((ok = MoveFileExW(fresh.c_str(), me.c_str(), 0))) {
-                CloseHandle(mutex); mutex = 0;                                         // lets the new one in
+    if (silent && (!autoUpd || !goodTime())) { DeleteFileW(fresh.c_str()); return; }           // he tries again at a better time
+    if (!bad) {
+        if (!DeleteFileW(old.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) old += L"2";          // the last one is still held by somebody
+        bad = NO_SWAP;
+        if (!(e = patiently(12, [&] { return MoveFileExW(me.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING); }))) {   // a running program may be renamed, not overwritten
+            if (!(e = patiently(12, [&] { return MoveFileExW(fresh.c_str(), me.c_str(), 0); }))) {
+                bad = STOPPED; save(); carryOver(); CloseHandle(mutex); mutex = 0;                                         // lets the new one in
                 STARTUPINFOW si{}; si.cb = sizeof si; PROCESS_INFORMATION pi{}; std::wstring cmd = L"\"" + me + L"\"";
-                ok = CreateProcessW(me.c_str(), &cmd[0], 0, 0, FALSE, 0, 0, 0, &si, &pi);
-                if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); DestroyWindow(hwnd); return; }
-                mutex = CreateMutexW(0, FALSE, MUTEX); MoveFileExW(me.c_str(), fresh.c_str(), MOVEFILE_REPLACE_EXISTING);
+                e = patiently(8, [&] { return CreateProcessW(me.c_str(), &cmd[0], 0, 0, FALSE, 0, 0, 0, &si, &pi); });
+                if (!e) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); DestroyWindow(hwnd); return; }
+                mutex = CreateMutexW(0, FALSE, MUTEX); WritePrivateProfileStringW(L"Strekmann", L"Fortsett", 0, ini.c_str()); patiently(12, [&] { return MoveFileExW(me.c_str(), fresh.c_str(), MOVEFILE_REPLACE_EXISTING); });
             }
-            MoveFileExW(old.c_str(), me.c_str(), 0);
+            patiently(12, [&] { return MoveFileExW(old.c_str(), me.c_str(), 0); });
         }
         DeleteFileW(fresh.c_str());
     }
-    if (silent) return;                         // the menu still offers it
-    if (MessageBoxW(0, tr(L"Strekmann fikk ikke oppdatert seg selv. Den gamle versjonen virker som før.\n\nVil du åpne nedlastingssiden i stedet?"), L"Strekmann", MB_YESNO | MB_ICONINFORMATION) == IDYES)
+    why = bad; whyCode = (int)e; nextTry = GetTickCount64() + (bad == NOT_YET ? 10 : 180) * 60000ull;
+    if (silent) return;                         // the menu still offers it, and the settings tell why
+    std::wstring text = tr(L"Strekmann fikk ikke oppdatert seg selv. Den gamle versjonen virker som før."); text += L"\n\n" + whyText() + L".\n" + tr(bad == NOT_YET ? L"Prøv igjen om noen minutter." : L"Kanskje et antivirusprogram eller nettverket stopper den.");
+    if (MessageBoxW(0, (text + L"\n\n" + tr(L"Vil du åpne nedlastingssiden i stedet?")).c_str(), L"Strekmann", MB_YESNO | MB_ICONINFORMATION) == IDYES)
         ShellExecuteW(0, L"open", PAGE[lang], 0, 0, SW_SHOWNORMAL);
 }
 
 static void gotVersion(int v, bool asked) {
     if (v) { newest = v; checked = GetTickCount64(); }
-    if (!asked) { if (autoUpd && v > verNum("\"" VER_TEXT "\"") && GetTickCount64() - born < STARTUP) startUpdate(true); return; }
+    if (!asked) { updateByItself(); return; }
     const wchar_t* T = L"Strekmann"; int mine = verNum("\"" VER_TEXT "\"");
     if (!v) MessageBoxW(0, tr(L"Fikk ikke sjekket om det finnes en ny versjon. Er du på nett?"), T, MB_ICONINFORMATION);
     else if (v <= mine) MessageBoxW(0, tr(L"Du har den nyeste versjonen (%1).", verText(mine)).c_str(), T, MB_ICONINFORMATION);
@@ -545,7 +599,7 @@ static void setSync() {                      // shows how everything is now, whe
     for (int i = 0; i < 4; i++) { int at = -1; for (int j = 0; j < 5; j++) if (times[i].v[j] == times[i].now) at = j; SendDlgItemMessageW(setw, C_TIMES + i, CB_SETCURSEL, at, 0); }
     if (SendDlgItemMessageW(setw, C_SIZE, TBM_GETPOS, 0, 0) != std::clamp(size_, 30, 200)) SendDlgItemMessageW(setw, C_SIZE, TBM_SETPOS, TRUE, size_);
     EnableWindow(GetDlgItem(setw, C_CHECK), !asking && !fetching); int mine = verNum("\"" VER_TEXT "\"");
-    SetDlgItemTextW(setw, C_VER, newest > mine ? tr(L"Versjon %1 er klar", verText(newest)).c_str() : tr(L"Du har versjon %1", verText(mine)).c_str());
+    SetDlgItemTextW(setw, C_VER, newest > mine ? tr(L"Versjon %1 er klar", verText(newest)).c_str() : tr(L"Du har versjon %1", verText(mine)).c_str()); SetDlgItemTextW(setw, C_WHY, newest > mine ? whyText().c_str() : L"");
     for (int i = 0; i < 10; i++) InvalidateRect(GetDlgItem(setw, C_COL + i), 0, FALSE);
     ShowWindow(GetDlgItem(setw, C_COL + 9), setTab == 0 && ownColor() ? SW_SHOWNA : SW_HIDE);
 }
@@ -590,8 +644,8 @@ static void setBuild(int dpi) {                  // all text goes through tr() i
     head(L"Oppstart", 96); add(L"BUTTON", L"Start med Windows", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 118, 300, 24, C_AUTO);
     head(L"Hurtigtaster", 154); struct { const wchar_t* n; const IntItem* k; int id; } hk[] = {{L"Finn på noe", akeys, C_AKEYS}, {L"Pause", pkeys, C_PKEYS}, {L"Avslutt", keys, C_KEYS}};
     for (int i = 0; i < 3; i++) { add(L"STATIC", hk[i].n, WS_GROUP, 30, 181 + 31 * i, 118, 22, 0); HWND c = list(177 + 31 * i, hk[i].id); for (int j = 0; j < 4; j++) SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)tr(hk[i].k[j].n)); }
-    head(L"Oppdatering", 280); add(L"BUTTON", L"Oppdater automatisk", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 302, 300, 24, C_AUTOUPD); button(L"Se etter ny versjon", 30, 330, 170, C_CHECK); add(L"STATIC", L"", 0, 212, 335, 184, 22, C_VER);
-    head(L"Hjelp", 379, 100); button(L"Vis velkomsten", 150, 373, 150, C_WELCOME);
+    head(L"Oppdatering", 276); add(L"BUTTON", L"Oppdater automatisk", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 297, 300, 24, C_AUTOUPD); button(L"Se etter ny versjon", 30, 323, 170, C_CHECK); add(L"STATIC", L"", 0, 212, 328, 184, 22, C_VER); add(L"STATIC", L"", 0, 30, 356, 368, 20, C_WHY);
+    head(L"Hjelp", 387, 100); button(L"Vis velkomsten", 150, 381, 150, C_WELCOME);
     page = -1; add(L"BUTTON", L"Lukk", WS_TABSTOP | WS_GROUP | BS_DEFPUSHBUTTON, 308, 430, 100, 30, IDCANCEL);
     auto last = [](HWND k) { SetWindowPos(k, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); };       // the order for the keyboard; the tab must lie behind the rest
     for (auto& p : setPage) for (HWND k : p) last(k); last(GetDlgItem(setw, IDCANCEL)); last(tab);
@@ -607,7 +661,7 @@ static void setSwatch(DRAWITEMSTRUCT* d) {
 static LRESULT CALLBACK setProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CTLCOLORSTATIC: case WM_CTLCOLORBTN: { int id = GetDlgCtrlID((HWND)l); SetBkMode((HDC)w, TRANSPARENT); COLORREF a = GetSysColor(COLOR_WINDOWTEXT), b = GetSysColor(COLOR_WINDOW); auto mix = [&](int s) { return (((a >> s) & 255) * 5 + ((b >> s) & 255) * 3) / 8; };
-        SetTextColor((HDC)w, id == C_NOTE || id == C_VER ? RGB(mix(0), mix(8), mix(16)) : a); SetBkColor((HDC)w, GetSysColor(COLOR_WINDOW)); return (LRESULT)GetSysColorBrush(COLOR_WINDOW); }
+        SetTextColor((HDC)w, id == C_NOTE || id == C_VER || id == C_WHY ? RGB(mix(0), mix(8), mix(16)) : a); SetBkColor((HDC)w, GetSysColor(COLOR_WINDOW)); return (LRESULT)GetSysColorBrush(COLOR_WINDOW); }
     case WM_DRAWITEM: if (((DRAWITEMSTRUCT*)l)->CtlType == ODT_BUTTON) { setSwatch((DRAWITEMSTRUCT*)l); return TRUE; } break;
     case WM_NOTIFY: if (((NMHDR*)l)->idFrom == C_TAB && ((NMHDR*)l)->code == (UINT)TCN_SELCHANGE) { setTab = (int)SendDlgItemMessageW(h, C_TAB, TCM_GETCURSEL, 0, 0); setShow(); } return 0;
     case WM_HSCROLL: size_ = (int)SendDlgItemMessageW(h, C_SIZE, TBM_GETPOS, 0, 0); if (LOWORD(w) == TB_ENDTRACK) save(); return 0;
@@ -646,8 +700,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == taskbarMsg && m && h == owner) { tray(NIM_ADD); return 0; }
     switch (m) {
     case M_VERSION: gotVersion((int)w, l != 0); setSync(); return 0;
-    case M_FETCHED: finishUpdate(w != 0); return 0;
-    case WM_TIMER: if (h == owner && w == 2) { if (checked || !autoUpd || GetTickCount64() - born > STARTUP) KillTimer(h, 2); else checkVersion(); } else if (h == owner) checkVersion(); else if (!paused) tick(); return 0;
+    case M_FETCHED: finishUpdate((int)w, (DWORD)l); setSync(); return 0;
+    case WM_TIMER: if (h == owner && w == 2) { if (autoUpd && !checked && GetTickCount64() - born < STARTUP) checkVersion(); updateByItself(); } else if (h == owner) checkVersion(); else if (!paused) tick(); return 0;
     case WM_MEASUREITEM: if (((MEASUREITEMSTRUCT*)l)->CtlType == ODT_MENU) { newsSize((MEASUREITEMSTRUCT*)l); return TRUE; } break;
     case WM_DRAWITEM: if (((DRAWITEMSTRUCT*)l)->CtlType == ODT_MENU) { newsDraw((DRAWITEMSTRUCT*)l); return TRUE; } break;
     case M_TRAY: if (LOWORD(l) == WM_RBUTTONUP || LOWORD(l) == WM_LBUTTONUP) menu(); return 0;
@@ -675,9 +729,13 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
     bub = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"StrekmannMeny", L"", WS_POPUP, 0, 0, 10, 10, 0, 0, h, 0);
     QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&prevT);
     scan(); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
-    sim.H = size_; sim.x = wa.left + (wa.right - wa.left) * sim.rnd(.2, .8); sim.y = wa.top + 10; sim.fall("start");
+    sim.H = size_; sim.x = wa.left + (wa.right - wa.left) * sim.rnd(.2, .8); sim.y = wa.top + 10; sim.fall("start"); goOn();
     tray(NIM_ADD); setKey(); if (firstTime) welcome(); draw(); ShowWindow(hwnd, SW_SHOWNOACTIVATE); SetTimer(hwnd, 1, 15, 0);
-    born = GetTickCount64(); checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0); if (autoUpd) SetTimer(owner, 2, 60 * 1000, 0);
+    UINT look = 60 * 1000;
+#ifdef STREK_TEST
+    if (_wgetenv(L"STREK_SENT")) { STARTUP = 0; look = 2000; }           // as if he had been running for a long time
+#endif
+    born = GetTickCount64(); checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0); SetTimer(owner, 2, look, 0);
     MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { if ((dlg && IsDialogMessageW(dlg, &m)) || (setw && IsDialogMessageW(setw, &m))) continue; TranslateMessage(&m); DispatchMessageW(&m); }
     GdiplusShutdown(gt); return 0;
 }

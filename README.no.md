@@ -82,7 +82,7 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Språk | norsk, engelsk eller tysk. **Automatisk** (standard) følger språket i Windows, og er det et annet språk, blir det engelsk. Snakkebobler du har skrevet selv, blir ikke endret |
 | Start med Windows | starter ham sammen med PC-en |
 | Hurtigtaster | fra start er det Ctrl+Alt+S for å finne på noe, Ctrl+Alt+P for pause (samme tast henter ham fram igjen) og Ctrl+Alt+Q for å avslutte |
-| Oppdater automatisk | installerer nye versjoner av seg selv når han starter. Er av fra start |
+| Oppdater automatisk | installerer nye versjoner av seg selv. Er av fra start |
 | Se etter ny versjon | sjekker med en gang og tilbyr å oppdatere |
 | Vis velkomsten | han hilser og forteller hvordan han virker, slik han gjør aller første gang han starter |
 
@@ -92,7 +92,7 @@ Drar du musa fort gjennom ham, dytter du ham over ende, uansett hva han holder p
 
 Versjonsnummeret står i **Innstillinger…** under **Generelt**. Finnes det en nyere versjon, står det **★ Oppdater** med rød skrift øverst i menyen. Ett klikk laster den ned, bytter ut programmet og starter Strekmann på nytt. Innstillingene beholdes. Vil du sjekke med en gang, velger du **Se etter ny versjon**.
 
-Vil du slippe å tenke på det, slår du på **Oppdater automatisk**. Da oppdaterer han seg selv når han starter, for eksempel sammen med PC-en. Versjon 1.2 og eldre må byttes ut for hånd én gang.
+Vil du slippe å tenke på det, slår du på **Oppdater automatisk**. Da oppdaterer han seg selv når han starter, og ellers når ingen bruker PC-en eller han er borte. Går det ikke, står grunnen i **Innstillinger…** under **Generelt**. Versjon 1.2 og eldre må byttes ut for hånd én gang.
 
 For å se etter nye versjoner henter programmet filen `version.h` herfra omtrent én gang i døgnet. Det sender ingen opplysninger om deg, og det installerer aldri noe uten at du velger det eller har slått på **Oppdater automatisk**.
 

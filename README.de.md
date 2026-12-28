@@ -84,7 +84,7 @@ Klicke auf das Symbol neben der Uhr. Es kann hinter dem kleinen Pfeil (^) liegen
 | Sprache | Deutsch, Englisch oder Norwegisch. **Automatisch** (Standard) richtet sich nach der Sprache von Windows; ist das eine andere Sprache, spricht er Englisch. Sprechblasen, die du selbst geschrieben hast, werden nicht geändert |
 | Mit Windows starten | startet ihn zusammen mit dem PC |
 | Tastenkürzel | am Anfang Strg+Alt+S, damit er etwas macht, Strg+Alt+P für Pause (dieselbe Taste holt ihn zurück) und Strg+Alt+Q zum Beenden |
-| Automatisch aktualisieren | installiert neue Versionen von selbst, wenn er startet. Am Anfang aus |
+| Automatisch aktualisieren | installiert neue Versionen von selbst. Am Anfang aus |
 | Nach Updates suchen | sucht sofort und bietet an, zu aktualisieren |
 | Begrüßung zeigen | er sagt Hallo und erklärt, wie er funktioniert, so wie beim allerersten Start |
 
@@ -94,7 +94,7 @@ Bewegst du die Maus schnell durch ihn hindurch, wirfst du ihn um, egal was er ge
 
 Die Versionsnummer steht in **Einstellungen…** unter **Allgemein**. Gibt es eine neuere Version, steht ganz oben im Menü in roter Schrift **★ Auf Version … aktualisieren**. Ein Klick lädt sie herunter, ersetzt das Programm und startet Strekmann neu. Deine Einstellungen bleiben erhalten. Willst du sofort nachsehen, wählst du **Nach Updates suchen**.
 
-Willst du nicht daran denken müssen, schaltest du **Automatisch aktualisieren** ein. Dann aktualisiert er sich selbst, wenn er startet, zum Beispiel zusammen mit dem PC. Version 1.2 und älter muss einmal von Hand ersetzt werden.
+Willst du nicht daran denken müssen, schaltest du **Automatisch aktualisieren** ein. Dann aktualisiert er sich beim Start, und sonst, wenn niemand den PC benutzt oder er weg ist. Klappt es nicht, steht der Grund unter **Einstellungen…** bei **Allgemein**. Version 1.2 und älter muss einmal von Hand ersetzt werden.
 
 Um nach neuen Versionen zu suchen, holt das Programm etwa einmal am Tag die Datei `version.h` von hier. Es sendet keine Informationen über dich und installiert nie etwas, außer du wählst es oder hast **Automatisch aktualisieren** eingeschaltet.
 

@@ -86,7 +86,7 @@ Click the icon next to the clock. It may be behind the small arrow (^).
 | Language | English, Norwegian or German. **Automatic** (default) follows the language of Windows, and uses English if that is another language. Speech bubbles you have written yourself are not changed |
 | Start with Windows | starts him together with the PC |
 | Hotkeys | from the start Ctrl+Alt+S for doing something, Ctrl+Alt+P for pause (the same key brings him back) and Ctrl+Alt+Q for quitting |
-| Update automatically | installs new versions by itself when he starts. Off by default |
+| Update automatically | installs new versions by itself. Off by default |
 | Check for updates | checks right away and offers to update |
 | Show the welcome | he says hello and tells you how he works, as he does the very first time he starts |
 
@@ -96,7 +96,7 @@ If you move the mouse quickly through him, you knock him over, whatever he is do
 
 The version number is in **Settings…** under **General**. If there is a newer version, **★ Update** is shown in red at the top of the menu. One click downloads it, replaces the program and restarts Strekmann. Your settings are kept. If you want to check right away, choose **Check for updates**.
 
-If you don't want to think about it, turn on **Update automatically**. He then updates himself when he starts, for example together with the PC. Version 1.2 and older must be replaced by hand once.
+If you don't want to think about it, turn on **Update automatically**. He then updates himself when he starts, and otherwise when nobody is using the PC or he is away. If it does not work, the reason is shown in **Settings…** under **General**. Version 1.2 and older must be replaced by hand once.
 
 To look for new versions, the program fetches the file `version.h` from here about once a day. It sends no information about you, and it never installs anything unless you choose it or have turned on **Update automatically**.
 
