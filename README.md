@@ -38,10 +38,13 @@ By default he is calm: he sits, reads and sleeps, and comes up with something ab
 - flies with balloons, drives a car, goes skiing and snowboarding and does magic, and says something in a **speech bubble**
 - draws something on a board, and then it comes alive. There are 15 different drawings: the pig chases him, the elephant sprays water on him, the cat wants your mouse pointer, the frog eats his speech bubble, the door takes him to another place on the screen, and sometimes the board gets *him*
 - takes a nap
+- gets a shock when you plug in the charger: lightning strikes his bum, his hair stands on end, and he complains a little afterwards
 
 ![Strekmann draws animals that come alive](bilder/tavla.en.png)
 
 ![More drawings that come alive](bilder/tavla2.en.png)
+
+![Lightning strikes Strekmann’s bum, and he says “Ouch! I felt that!”](bilder/stot.en.gif)
 
 If you don't touch the PC for three minutes, he goes to sleep. He hides when you watch a film or play in full screen.
 
@@ -77,6 +80,7 @@ Click the icon next to the clock. It may be behind the small arrow (^).
 | How active he is | the same as in the menu |
 | How easily he falls | how fast you can move the window before he loses his grip |
 | Tries to catch the mouse | on: he runs and jumps after the mouse and hangs on to it, less often the calmer he is, and never when **still**. Off: he just waves. You can also choose **Chase the mouse** under **Do something now** |
+| Gets a shock when you plug in the charger | on from the start. Only happens when the cable goes **in**, and not when he is away or you are watching something in full screen. On a desktop PC, choose **Get a shock** under **Do something now** |
 | Edit speech bubbles | what he says. You can write several texts for each thing he does, and he picks one at random |
 | **Mode** | |
 | Mode | the same as in the menu |

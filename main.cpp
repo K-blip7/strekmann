@@ -16,7 +16,7 @@
 using namespace Gdiplus;
 
 enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1, HK_ACT, HK_PAUSE,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_SET, C_COL = 200, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000, C_CAP = 1100, C_LANG = 1150, C_MODE = 1160, C_TIME = 1170, C_TAB = 1200, C_SIZE, C_KEYS, C_AKEYS, C_PKEYS, C_VER, C_NOTE, C_LANGS, C_TIMES, C_WHY = 1220, M_REBUILD = WM_APP + 20 };
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_SET, C_COL = 200, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000, C_CAP = 1100, C_LANG = 1150, C_MODE = 1160, C_TIME = 1170, C_TAB = 1200, C_SIZE, C_KEYS, C_AKEYS, C_PKEYS, C_VER, C_NOTE, C_LANGS, C_TIMES, C_SHOCK = 1190, C_WHY = 1220, M_REBUILD = WM_APP + 20 };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
@@ -33,11 +33,11 @@ static const IntItem akeys[] = {{L"Ctrl+Alt+S",'S'},{L"Ctrl+Alt+D",'D'},{L"Ctrl+
 static const IntItem pkeys[] = {{L"Ctrl+Alt+P",'P'},{L"Ctrl+Alt+H",'H'},{L"Ctrl+Alt+F10",VK_F10},{L"Ingen",0}};   // hides him and brings him back
 struct ActItem { const wchar_t* n; St s; int v; };
 static const ActItem acts[] = {{L"Jag musa",CHASE,-1},{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Stek pannekaker",COOK,-1},{L"Bak brød",BREAD,-1},{L"Lag en festkake",CAKE,-1},{L"Jobb på datamaskinen",WORK,-1},{L"Les en bok",READ,-1},{L"Fly med ballonger",BALLOONS,-1},{L"Kjør bil",CAR,-1},{L"Gå på ski",SKI,-1},{L"Kjør snowboard",BOARD,-1},{L"Tryll",MAGIC,-1},{L"Gris",DRAW,PIG},{L"Elefant",DRAW,ELEPHANT},{L"Hund",DRAW,DOG},{L"Høne",DRAW,HEN},{L"Katt",DRAW,CAT},{L"Edderkopp",DRAW,SPIDER},{L"Slange",DRAW,SNAKE},{L"Frosk",DRAW,FROG},{L"Dør",DRAW,DOOR},{L"Romskip",DRAW,UFO},{L"Regnsky",DRAW,CLOUD},{L"Fotball",DRAW,BALLGAME},{L"Seg selv",DRAW,TWIN},{L"Noe som blir feil",DRAW,OOPS},{L"Virvel",DRAW,SWIRL},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
-    {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5},{L"Klatre på et vindu",CLIMB,-1}};
+    {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5},{L"Klatre på et vindu",CLIMB,-1},{L"Få støt",SHOCK,-1}};
 static const int ACTS = sizeof acts / sizeof *acts;
 
 static HINSTANCE hi; static HWND hwnd, owner, bub, dlg, setw; static Sim sim; static World world;
-static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q', akey = 'S', pkey = 'P', level = 1, cap_ = 1, wantLang = 0; static bool quitting, paused, shown = true, hotkeyOk = true, akeyOk = true, pkeyOk = true, autoUpd, firstTime;
+static COLORREF color = RGB(25,25,28); static int size_ = 72, limit_ = 1200, key_ = 'Q', akey = 'S', pkey = 'P', level = 1, cap_ = 1, wantLang = 0; static bool quitting, paused, shown = true, hotkeyOk = true, akeyOk = true, pkeyOk = true, autoUpd, firstTime, shocks = true;
 static std::wstring ini; static UINT taskbarMsg; static HICON icon;
 static HDC mem; static HBITMAP dib; static void* bits; static int cw, ch;
 static LARGE_INTEGER freq, prevT; static double enumAge = 9, topAge = 0;
@@ -62,7 +62,7 @@ static void setTimes() {
 static void save() {
     saveBags();
     auto w = [](const wchar_t* k, int v) { WritePrivateProfileStringW(L"Strekmann", k, std::to_wstring(v).c_str(), ini.c_str()); };
-    w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"HurtigtastFinnPaa", akey); w(L"HurtigtastPause", pkey); w(L"Aktivitetsnivaa", level); w(L"FangMusa", sim.catchMouse); w(L"OppdaterAutomatisk", autoUpd); w(L"Nisselue", cap_); w(L"Spraak", wantLang); w(L"Modus", sim.mode); for (auto& k : times) w(k.key, k.now);
+    w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"HurtigtastFinnPaa", akey); w(L"HurtigtastPause", pkey); w(L"Aktivitetsnivaa", level); w(L"FangMusa", sim.catchMouse); w(L"StotFraLader", shocks); w(L"OppdaterAutomatisk", autoUpd); w(L"Nisselue", cap_); w(L"Spraak", wantLang); w(L"Modus", sim.mode); for (auto& k : times) w(k.key, k.now);
 }
 static void load() {
     wchar_t p[MAX_PATH]; SHGetFolderPathW(0, CSIDL_APPDATA, 0, 0, p);
@@ -71,7 +71,7 @@ static void load() {
     color = r(L"Farge", color) & 0xFFFFFF; size_ = std::clamp(r(L"Storrelse", 72), 30, 300);
     limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); akey = r(L"HurtigtastFinnPaa", 'S'); pkey = r(L"HurtigtastPause", 'P'); level = std::clamp(r(L"Aktivitetsnivaa", r(L"Aktivitet", 1) >= 2 ? 4 : 1), 0, 4);      // before 1.13 the levels were others
     wchar_t bags[512]; GetPrivateProfileStringW(L"Strekmann", L"Bunke", L"", bags, 512, ini.c_str()); std::string bs; for (wchar_t* q = bags; *q; q++) bs += (char)*q; sim.unpackBags(bs);
-    sim.setLevel(level); sim.catchMouse = r(L"FangMusa", 1) != 0; autoUpd = r(L"OppdaterAutomatisk", 0) != 0; cap_ = std::clamp(r(L"Nisselue", 1), 0, 2); wantLang = std::clamp(r(L"Spraak", 0), 0, 3); pickLang();
+    sim.setLevel(level); sim.catchMouse = r(L"FangMusa", 1) != 0; shocks = r(L"StotFraLader", 1) != 0; autoUpd = r(L"OppdaterAutomatisk", 0) != 0; cap_ = std::clamp(r(L"Nisselue", 1), 0, 2); wantLang = std::clamp(r(L"Spraak", 0), 0, 3); pickLang();
     for (auto& k : times) k.now = std::clamp(r(k.key, k.now), 1, 600);
     setTimes(); if (int mo = std::clamp(r(L"Modus", 0), 0, 2)) sim.setMode(mo);
 }
@@ -418,7 +418,7 @@ static LRESULT CALLBACK dlgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_DESTROY) { dlg = 0; if (dlgFont) DeleteObject(dlgFont); dlgFont = 0; return 0; }
     if (m == WM_COMMAND) switch (LOWORD(w)) {
         case D_LIST: if (HIWORD(w) == CBN_SELCHANGE) { dlgStore(); dlgK = (int)SendDlgItemMessageW(h, D_LIST, CB_GETCURSEL, 0, 0); dlgShow(); } return 0;
-        case D_TRY: dlgStore(); if (paused) pause(false); sim.ask((St)(BALLOONS + dlgK)); return 0;
+        case D_TRY: dlgStore(); if (paused) pause(false); sim.ask(dlgK == TALKS - 1 ? DRAW : (St)(BALLOONS + dlgK)); return 0;
         case D_RESET: SetDlgItemTextW(h, D_EDIT, join(standardTexts(dlgK)).c_str()); return 0;
         case IDOK: dlgStore(); if (saveTexts()) DestroyWindow(h); else MessageBoxW(h, tr(L"Fikk ikke lagret tekstene."), L"Strekmann", MB_ICONWARNING); return 0;
         case IDCANCEL: SendMessageW(h, WM_CLOSE, 0, 0); return 0;
@@ -519,7 +519,7 @@ static void newsDraw(DRAWITEMSTRUCT* i) {
 // where each thing he can do is found in the menu
 static const wchar_t* groupName[] = {L"Lek og sport", L"Lag mat", L"På tur", L"Dans og show", L"Rolige ting", L"Tegn på tavla"};
 static int groupOf(St s) {
-    switch (s) { case COOK: case BREAD: case CAKE: return 1; case BALLOONS: case CAR: case SKI: case BOARD: return 2; case SING: case MAGIC: case DANCE: return 3; case WORK: case READ: case SLEEP: return 4; case DRAW: return 5; default: return 0; }
+    switch (s) { case COOK: case BREAD: case CAKE: return 1; case BALLOONS: case CAR: case SKI: case BOARD: return 2; case SING: case MAGIC: case DANCE: case SHOCK: return 3; case WORK: case READ: case SLEEP: return 4; case DRAW: return 5; default: return 0; }
 }
 static void menu() {
     HMENU m = CreatePopupMenu(), ma = CreatePopupMenu(), ml = CreatePopupMenu(), mm = CreatePopupMenu(), g[6]; for (auto& k : g) k = CreatePopupMenu();
@@ -562,6 +562,7 @@ static void command(int c) {
     if (c >= C_ACT && c < C_ACT + ACTS) { if (paused) pause(false); sim.ask(acts[c - C_ACT].s, acts[c - C_ACT].v); return; }
     if (c == C_AUTOUPD) autoUpd = !autoUpd;
     else if (c == C_CATCH) sim.setCatch(!sim.catchMouse);
+    else if (c == C_SHOCK) shocks = !shocks;
     else if (c == C_CUSTOM) {
         static COLORREF cust[16]; CHOOSECOLORW cc{}; cc.lStructSize = sizeof cc; cc.hwndOwner = setw ? setw : owner; cc.rgbResult = color; cc.lpCustColors = cust; cc.Flags = CC_FULLOPEN | CC_RGBINIT;
         if (ChooseColorW(&cc)) color = cc.rgbResult; if (quitting) return;
@@ -591,7 +592,7 @@ static void setSync() {                      // shows how everything is now, whe
     auto check = [](int id, bool on) { if ((SendDlgItemMessageW(setw, id, BM_GETCHECK, 0, 0) == BST_CHECKED) != on) SendDlgItemMessageW(setw, id, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); };
     for (int i = 0; i < 5; i++) check(C_LEVEL + i, levels[i].v == level);
     for (int i = 0; i < 3; i++) { check(C_CAP + i, caps[i].v == cap_); check(C_FALL + i, limits[i].v == limit_); }
-    check(C_CATCH, sim.catchMouse); check(C_AUTO, autoOn()); check(C_AUTOUPD, autoUpd);
+    check(C_CATCH, sim.catchMouse); check(C_SHOCK, shocks); check(C_AUTO, autoOn()); check(C_AUTOUPD, autoUpd);
     HWND k = GetDlgItem(setw, C_CATCH); if ((IsWindowEnabled(k) != 0) != (level != 0)) { EnableWindow(k, level != 0); SetWindowTextW(k, tr(level ? L"Prøver å fange musa" : L"Prøver å fange musa (ikke på Stille)")); }
     for (int i = 0; i < 4; i++) { if (keys[i].v == key_) SendDlgItemMessageW(setw, C_KEYS, CB_SETCURSEL, i, 0); if (akeys[i].v == akey) SendDlgItemMessageW(setw, C_AKEYS, CB_SETCURSEL, i, 0); if (pkeys[i].v == pkey) SendDlgItemMessageW(setw, C_PKEYS, CB_SETCURSEL, i, 0); }
     SendDlgItemMessageW(setw, C_LANGS, CB_SETCURSEL, wantLang, 0);
@@ -629,7 +630,7 @@ static void setBuild(int dpi) {                  // all text goes through tr() i
     for (int i = 0; i < 5; i++) radio(levels[i].n, !i, 30, 80 + 26 * i, 116, C_LEVEL + i);
     for (int i = 0; i < 5; i++) add(L"STATIC", note[i], WS_GROUP, 150, 82 + 26 * i, 240, 22, C_NOTE);
     head(L"Hvor lett han faller", 224); for (int i = 0; i < 3; i++) radio(limits[i].n, !i, i == 0 ? 30 : i == 1 ? 104 : 204, 248, i == 0 ? 70 : i == 1 ? 96 : 180, C_FALL + i);
-    head(L"Annet", 288); add(L"BUTTON", L"Prøver å fange musa", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 312, 364, 24, C_CATCH); button(L"Rediger snakkebobler…", 30, 344, 190, C_TEXTS);
+    head(L"Annet", 288); add(L"BUTTON", L"Prøver å fange musa", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 312, 364, 24, C_CATCH); add(L"BUTTON", L"Får støt når laderen settes inn", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 340, 364, 24, C_SHOCK); button(L"Rediger snakkebobler…", 30, 374, 190, C_TEXTS);
     auto list = [&](int y, int id, int w = 150) { return add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, 150, y, w, 200, id); };
     page = 2;
     head(L"Modus", 56); const wchar_t* what[] = {L"På skjermen hele tiden", L"Kommer innom av og til", L"Borte når du jobber"};
@@ -696,6 +697,19 @@ static void settings() {
     setw = CreateWindowExW(0, L"StrekmannInnstillinger", L"", st, (mi.rcWork.left + mi.rcWork.right - W) / 2, std::max(mi.rcWork.top, (mi.rcWork.top + mi.rcWork.bottom - HH) / 2), W, HH, 0, 0, hi, 0); if (!setw) return;
     setBuild(dx); ShowWindow(setw, SW_SHOW); SetForegroundWindow(setw); SetFocus(GetDlgItem(setw, C_TAB));
 }
+// the charger: 1 plugged in, 0 on battery, -1 unknown. A PC without a battery never changes
+static int charger() {
+#ifdef STREK_TEST
+    if (auto e = _wgetenv(L"STREK_STROM")) { FILE* f = _wfopen(e, L"r"); int c = f ? fgetc(f) : 0; if (f) fclose(f); return c == '1' ? 1 : c == '0' ? 0 : -1; }
+#endif
+    SYSTEM_POWER_STATUS s; return GetSystemPowerStatus(&s) && s.ACLineStatus < 2 ? s.ACLineStatus : -1;
+}
+static int hadPower = -1; static ULONGLONG lastShock;
+static void powerChanged() {                    // also comes when the battery level changes; a loose plug must not hit him all the time
+    int now = charger(); if (now < 0) return; bool in = now == 1 && hadPower == 0; hadPower = now;
+    if (!in || !shocks || paused || (lastShock && GetTickCount64() - lastShock < 30000)) return;
+    if (sim.zap()) lastShock = GetTickCount64();
+}
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == taskbarMsg && m && h == owner) { tray(NIM_ADD); return 0; }
     switch (m) {
@@ -709,6 +723,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_HOTKEY: if (w == HK_ACT) command(C_ANY); else if (w == HK_PAUSE) command(C_PAUSE); else DestroyWindow(h); return 0;
     case WM_NCHITTEST: return HTTRANSPARENT;
     case WM_DESTROY: if (h == hwnd) { if (bub) DestroyWindow(bub); if (dlg) DestroyWindow(dlg); if (setw) DestroyWindow(setw); quitting = true; KillTimer(h, 1); EndMenu(); tray(NIM_DELETE); PostQuitMessage(0); } return 0;
+    case WM_POWERBROADCAST: if (h == owner && w == PBT_APMPOWERSTATUSCHANGE) powerChanged(); return TRUE;
     case WM_ENDSESSION: if (w && h == owner) tray(NIM_DELETE); return 0;
     }
     return DefWindowProcW(h, m, w, l);
@@ -735,7 +750,7 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
 #ifdef STREK_TEST
     if (_wgetenv(L"STREK_SENT")) { STARTUP = 0; look = 2000; }           // as if he had been running for a long time
 #endif
-    born = GetTickCount64(); checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0); SetTimer(owner, 2, look, 0);
+    hadPower = charger(); born = GetTickCount64(); checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0); SetTimer(owner, 2, look, 0);
     MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { if ((dlg && IsDialogMessageW(dlg, &m)) || (setw && IsDialogMessageW(setw, &m))) continue; TranslateMessage(&m); DispatchMessageW(&m); }
     GdiplusShutdown(gt); return 0;
 }

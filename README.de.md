@@ -36,10 +36,13 @@ Normalerweise ist er ruhig: Er sitzt, liest und schläft, und etwa alle zehn Min
 - fliegt mit Ballons, fährt Auto, Ski und Snowboard, zaubert und sagt dabei etwas in einer **Sprechblase**
 - malt etwas an eine Tafel, und dann wird es lebendig. Es gibt 15 verschiedene Zeichnungen: Das Schwein jagt ihn, der Elefant spritzt ihn nass, die Katze will deinen Mauszeiger, der Frosch frisst seine Sprechblase, die Tür bringt ihn an einen anderen Ort auf dem Bildschirm, und manchmal holt die Tafel *ihn*
 - macht ein Nickerchen
+- bekommt einen Schlag, wenn du das Ladekabel einsteckst: Ein Blitz trifft seinen Po, die Haare stehen ihm zu Berge, und danach beschwert er sich ein bisschen
 
 ![Strekmann malt Tiere, die lebendig werden](bilder/tavla.de.png)
 
 ![Weitere Zeichnungen, die lebendig werden](bilder/tavla2.de.png)
+
+![Ein Blitz trifft Strekmanns Po, und er sagt „Au! Das hab ich gespürt!“](bilder/stot.de.gif)
 
 Wird der PC drei Minuten lang nicht benutzt, legt er sich schlafen. Er versteckt sich, wenn du einen Film schaust oder im Vollbild spielst.
 
@@ -75,6 +78,7 @@ Klicke auf das Symbol neben der Uhr. Es kann hinter dem kleinen Pfeil (^) liegen
 | Wie aktiv er ist | dasselbe wie im Menü |
 | Wie leicht er fällt | wie schnell du das Fenster bewegen kannst, bevor er den Halt verliert |
 | Versucht, die Maus zu fangen | an: Er rennt und springt der Maus hinterher und hängt sich daran, seltener, je ruhiger er ist, und nie bei **still**. Aus: Er winkt nur. Du kannst auch **Die Maus jagen** unter **Jetzt etwas machen** wählen |
+| Bekommt einen Schlag beim Einstecken | am Anfang an. Passiert nur beim **Ein**stecken, und nicht, wenn er weg ist oder du etwas im Vollbild ansiehst. Am Desktop-PC wählst du **Einen Schlag bekommen** unter **Jetzt etwas machen** |
 | Sprechblasen ändern | was er sagt. Du kannst für alles, was er macht, mehrere Texte schreiben, und er wählt zufällig einen aus |
 | **Modus** | |
 | Modus | dasselbe wie im Menü |

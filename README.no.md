@@ -34,10 +34,13 @@ Som standard er han rolig: han sitter, leser og sover, og finner på noe omtrent
 - flyr med ballonger, kjører bil, går på ski, kjører snowboard og tryller, og sier noe i en **snakkeboble**
 - tegner noe på en tavle, og så blir det levende. Det er 15 ulike tegninger: grisen jager ham, elefanten spruter vann på ham, katten vil ha musepekeren din, frosken spiser snakkeboblen hans, døra fører ham til et annet sted på skjermen, og noen ganger er det tavla som tar *ham*
 - tar en lur
+- får støt når du setter laderen i PC-en: et lyn slår ned i rumpa hans, håret står rett opp, og han klager litt etterpå
 
 ![Strekmann tegner dyr som blir levende](bilder/tavla.png)
 
 ![Flere tegninger som blir levende](bilder/tavla2.png)
+
+![Et lyn slår ned i rumpa til Strekmann, og han sier «Au! Det merket jeg!»](bilder/stot.gif)
 
 Er PC-en urørt i tre minutter, legger han seg til å sove. Han skjuler seg når du ser film eller spiller i fullskjerm.
 
@@ -73,6 +76,7 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | Hvor aktiv han er | det samme som i menyen |
 | Hvor lett han faller | hvor fort du kan flytte vinduet før han mister taket |
 | Prøver å fange musa | på: han løper og hopper etter musa og henger seg fast, sjeldnere jo roligere han er, og aldri på **stille**. Av: han bare vinker. Du kan også velge **Jag musa** under **Gjør noe nå** |
+| Får støt når laderen settes inn | på fra start. Skjer bare når ledningen settes **inn**, og ikke når han er borte eller du ser noe i fullskjerm. På en stasjonær PC velger du **Få støt** under **Gjør noe nå** |
 | Rediger snakkebobler | hva han sier. Du kan skrive flere tekster til hver bevegelse, og han velger en tilfeldig |
 | **Modus** | |
 | Modus | det samme som i menyen |
