@@ -24,7 +24,7 @@ The program is not digitally signed, so Windows may show a warning the first tim
 
 ## When he gets bored
 
-By default he is calm: he sits, reads and sleeps, and comes up with something about every ten minutes. Under **How active he is** you can choose whether he should do more, or just be there. You can also ask him at any time: press **Ctrl+Alt+S** and he does something at random, or pick something yourself under **Do something now** in the menu. If there is too little room where he stands, he jumps to a place with more space. He
+By default he is calm: he sits, reads and sleeps, and comes up with something about every ten minutes. Under **How active he is** you can choose whether he should do more, or just be there. You can also ask him at any time: press **Ctrl+Alt+S** and he does something at random (every movement, dance and drawing comes once before anything is repeated), or pick something yourself under **Do something now** in the menu. If there is too little room where he stands, he jumps to a place with more space. He
 
 - bounces a ball
 - runs, jumps and does somersaults

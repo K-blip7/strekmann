@@ -1,6 +1,7 @@
 // Strekmann: movement, behaviour and pose. No Windows calls, so it can be tested anywhere.
 #pragma once
 #include "lang.h"
+#include <map>
 #include <vector>
 #include <cmath>
 #include <cstdint>
@@ -98,7 +99,7 @@ struct Sim {
         n = std::clamp(n, 0, 4); mousePause = L[n][5]; coolMouse = 5; climbEvery = n == 1 ? 325 : n == 2 ? 155 : 0; boredBusy = L[n][0]; boredAlone = L[n][1]; rest = L[n][2]; drive = L[n][3]; calm = L[n][4];
     }
     St wish = STAND; bool wishAny = false; int wishVar = -1; double wishT = 0;   // asked for from the menu (STAND = nothing)
-    St nextAct = STAND; int var = 0, lastDance = -1; std::vector<St> bag;
+    St nextAct = STAND; int var = 0, lastDance = -1; std::vector<int> bag;
     double lad = 0, ladX = 0, ladY = 0, ladTx = 0, ladTy = 0, ladEnd = 0;   // ladder: how far out (0-1), foot, top, height where he lets go
     Texts texts[TALKS]; int lastText[TALKS]; int said = 0;   // his lines, and which one came last
     std::wstring bubble; double bubbleT = 0, bubbleDur = 0;  // what he is saying now
@@ -549,33 +550,52 @@ struct Sim {
         else if (st != DRAW && lineDue(k)) { said++; speak(k); }
     }
     bool rides(St s) const { return s == RUN || s == CAR || s == SKI || s == BOARD; }
-    static std::vector<St> fullBag() { return {BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ, BALLOONS, CAR, SKI, BOARD, MAGIC, DRAW, DRAW, SLEEP}; }
+    // ---- the deck: every movement is a card of its own, each dance and each drawing too, and all come once before any is repeated ----
+    static int card(St s, int v = -1) { return s * 32 + v + 1; }
+    static St cardS(int c) { return St(c / 32); }
+    static int cardV(int c) { return c % 32 - 1; }
+    static std::vector<int> fullBag() {
+        std::vector<int> d; for (St s : {BALL, RUN, HOP, ROPE, SING, COOK, PLANE, BREAD, CAKE, WORK, READ, BALLOONS, CAR, SKI, BOARD, MAGIC, SLEEP, CLIMB}) d.push_back(card(s));
+        for (int i = 0; i < DANCES; i++) d.push_back(card(DANCE, i)); for (int i = 0; i < BEASTS; i++) d.push_back(card(DRAW, i)); return d;
+    }
     void fillBag() { bag = fullBag(); std::shuffle(bag.begin(), bag.end(), rng); }
+    static St family(St s) { return s == BREAD || s == CAKE ? COOK : s == BOARD ? SKI : s; }      // things that look alike do not follow each other
+    St lastKind = STAND;
+    // the place in the bag of the next card he can use, -1 if there is none. A kind there is so much of that the rest can only just keep it apart goes first
+    template <class F> int nextCard(F ok) const {
+        std::map<int, int> n; int all = 0, first = -1, other = -1; for (int c : bag) if (ok(cardS(c))) { n[family(cardS(c))]++; all++; }
+        for (size_t i = 0; i < bag.size(); i++) if (ok(cardS(bag[i]))) {
+            int k = family(cardS(bag[i])); if (first < 0) first = (int)i;
+            if (k == lastKind) continue;
+            if (n[k] > all / 2) return (int)i;
+            if (other < 0) other = (int)i;
+        }
+        return other >= 0 ? other : first;
+    }
+    bool fitsHere(const World& w, St s, double a, double b) const {        // here, or on the floor if he goes there
+        const Mon* m = monAt(w, x, y - 1); return std::max(b - a, m ? m->work.r - m->work.l : 0.0) >= 2 * room(s) * H + 4;
+    }
     // what is left in the two bags, so he goes on where he was the next time he starts
+    static std::string bagTag() { return "k" + std::to_string((int)STATES) + "." + std::to_string((int)BEASTS) + ","; }
     std::string packBags() const {
-        std::string s = std::to_string((int)STATES) + "." + std::to_string((int)BEASTS); for (St b : bag) s += "," + std::to_string((int)b); s += ",-1"; for (int b : drawBag) s += "," + std::to_string(b); return s;
+        std::string s = bagTag(); for (int b : bag) s += std::to_string(b) + ","; s += "-1"; for (int b : drawBag) s += "," + std::to_string(b); return s;
     }
     void unpackBags(const std::string& s) {                  // anything odd, or from a version with other activities: starts afresh
-        if (s.rfind(std::to_string((int)STATES) + "." + std::to_string((int)BEASTS) + ",", 0) != 0) return;
-        std::vector<St> b, left = fullBag(); std::vector<int> d; bool second = false;
+        if (s.rfind(bagTag(), 0) != 0) return;
+        std::vector<int> b, left = fullBag(), d; bool second = false;
         for (size_t i = s.find(','); i != std::string::npos; i = s.find(',', i + 1)) {
             int v = std::atoi(s.c_str() + i + 1); if (v == -1) { second = true; continue; }
             if (second) { if (v < 0 || v >= BEASTS || std::find(d.begin(), d.end(), v) != d.end()) return; d.push_back(v); }
-            else { auto f = std::find(left.begin(), left.end(), (St)v); if (f == left.end()) return; left.erase(f); b.push_back((St)v); }
+            else { auto f = std::find(left.begin(), left.end(), v); if (f == left.end()) return; left.erase(f); b.push_back(v); }
         }
         if (second) { bag = b; drawBag = d; }
     }
-    bool planPlay(double a, double b) {
-        if (bag.empty()) fillBag();
-        auto skip = [&](St s) { return shy() && (s == SLEEP || s == READ); };                    // he does those anyway
-        for (size_t i = 0; i < bag.size(); i++) {
-            if (skip(bag[i])) continue;
-            double m = room(bag[i]) * H; if (b - a < 2 * m + 4) continue;
-            nextAct = bag[i]; bag.erase(bag.begin() + i);
-            walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3; return true;
-        }
-        for (size_t i = 0; i < bag.size(); i++) if (!skip(bag[i])) { St s = bag[i]; bag.erase(bag.begin() + i); ask(s); go(STAND, 1); return true; }      // only those that need more room are left: finds a better place
-        bag.clear(); return false;
+    bool planPlay(const World& w, double a, double b) {
+        auto ok = [&](St s) { return s != CLIMB && !(shy() && (s == SLEEP || s == READ)) && fitsHere(w, s, a, b); };       // those he does anyway
+        int i = nextCard(ok); if (i < 0) { fillBag(); i = nextCard(ok); } if (i < 0) return false;
+        int c = bag[i]; bag.erase(bag.begin() + i); double m = room(cardS(c)) * H;
+        if (b - a < 2 * m + 4) { ask(cardS(c), cardV(c)); go(STAND, 1); return true; }          // finds a better place first
+        nextAct = cardS(c); wishVar = cardV(c); walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3; return true;
     }
     void ask(St s, int v = -1) { if (s == CHASE) { eager = 20; return; } wish = s; wishAny = false; wishVar = v; wishT = 20; seeks = 0; }
     void askAny() { wish = STAND; wishAny = true; wishVar = -1; wishT = 20; seeks = 0; }   // whatever he likes, but no nap
@@ -615,16 +635,19 @@ struct Sim {
             wish = STAND; line = tr(L"Her er det ingenting å klatre på!"); return;
         }
         if (wishAny) {                                           // the next one in the bag
-            size_t i = 0; while (i < bag.size() && bag[i] == SLEEP) i++;
-            if (i == bag.size()) { fillBag(); i = bag[0] == SLEEP; }
-            wish = bag[i]; bag.erase(bag.begin() + i); wishAny = false; wishVar = -1; seeking = false;
+            Sim t = *this; bool climbs = t.goClimb(w, a, b);        // is there anything to climb? If not that card waits
+            auto fits = [&](St s) { return s != SLEEP && (s != CLIMB || climbs) && fitsHere(w, s, a, b); };
+            int i = nextCard(fits); if (i < 0) { fillBag(); i = nextCard(fits); }
+            wishAny = false; wishVar = -1; seeking = false; if (i < 0) return;
+            wish = cardS(bag[i]); wishVar = cardV(bag[i]); bag.erase(bag.begin() + i);
+            if (wish == CLIMB) { goClimb(w, a, b); things++; lastKind = CLIMB; wishVar = -1; wishT = 40; return; }
         } else if (seeking && st == WALK && plan == 2) return;
         double m = room(wish) * H; seeking = false;
         if (b - a < 2 * m + 4) { if (!seekRoom(w, a, b, m)) { wish = STAND; wishVar = -1; } return; }
         nextAct = wish; wish = STAND; walkTo(std::clamp(x, a + m + 1, b - m - 1)); plan = 3;
     }
     void play(St s) {
-        bored = 0; resting = false; things++; said = 0; bubble.clear(); pace = 1; beastSays = false; int v = wishVar; wishVar = -1;
+        lastKind = family(s); bored = 0; resting = false; things++; said = 0; bubble.clear(); pace = 1; beastSays = false; int v = wishVar; wishVar = -1;
         switch (s) {
         case BALL: go(s, 3.1 * 4); break;
         case RUN: tx = x; go(s, rnd(5, 9)); break;
@@ -655,7 +678,7 @@ struct Sim {
         if (wish != STAND || wishAny) { go(STAND, .2); return; }      // has something to do already
         if (idle > sleepAfter) { go(SLEEP); return; }
         bool roam = idle > roamAfter && !shy(); auto sg = segs(w);
-        if (bored > (roam ? boredAlone : boredBusy) && rnd() < .9 && planPlay(a, b)) return;
+        if (bored > (roam ? boredAlone : boredBusy) && rnd() < .9 && planPlay(w, a, b)) return;
         if (climbEvery > 0 && sinceClimb > climbEvery && !away) { if (goClimb(w, a, b)) return; sinceClimb = climbEvery * .7; }      // nothing to climb: looks again later
         if (!roam && rnd() < calm) {                             // just being there
             double q = rnd();

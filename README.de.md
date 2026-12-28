@@ -22,7 +22,7 @@ Das Programm ist nicht digital signiert, deshalb zeigt Windows beim ersten Mal v
 
 ## Wenn ihm langweilig ist
 
-Normalerweise ist er ruhig: Er sitzt, liest und schläft, und etwa alle zehn Minuten fällt ihm etwas ein. Unter **Wie aktiv er ist** kannst du wählen, ob er mehr machen oder einfach nur da sein soll. Du kannst ihn auch jederzeit darum bitten: Drück **Strg+Alt+S**, dann macht er etwas Zufälliges, oder wähle selbst unter **Jetzt etwas machen** im Menü. Ist es dort, wo er steht, zu eng, springt er an einen Ort mit mehr Platz. Er
+Normalerweise ist er ruhig: Er sitzt, liest und schläft, und etwa alle zehn Minuten fällt ihm etwas ein. Unter **Wie aktiv er ist** kannst du wählen, ob er mehr machen oder einfach nur da sein soll. Du kannst ihn auch jederzeit darum bitten: Drück **Strg+Alt+S**, dann macht er etwas Zufälliges (jede Bewegung, jeder Tanz und jede Zeichnung kommt einmal, bevor sich etwas wiederholt), oder wähle selbst unter **Jetzt etwas machen** im Menü. Ist es dort, wo er steht, zu eng, springt er an einen Ort mit mehr Platz. Er
 
 - spielt Ball
 - rennt, hüpft und macht Saltos
