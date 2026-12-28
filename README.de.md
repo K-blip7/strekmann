@@ -27,6 +27,7 @@ Normalerweise ist er ruhig: Er sitzt, liest und schläft, und etwa alle zehn Min
 - spielt Ball
 - rennt, hüpft und macht Saltos
 - springt Seil
+- klettert auf Fenster, mit einer Leiter, wenn sie weit oben sind
 - singt (ohne Ton)
 - tanzt Disco, Twist, Cancan, Roboter, Halling (ein norwegischer Volkstanz) und Macarena
 - macht Pfannkuchen, backt Brot und eine Torte

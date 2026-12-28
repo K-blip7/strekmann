@@ -33,7 +33,7 @@ static const IntItem akeys[] = {{L"Ctrl+Alt+S",'S'},{L"Ctrl+Alt+D",'D'},{L"Ctrl+
 static const IntItem pkeys[] = {{L"Ctrl+Alt+P",'P'},{L"Ctrl+Alt+H",'H'},{L"Ctrl+Alt+F10",VK_F10},{L"Ingen",0}};   // hides him and brings him back
 struct ActItem { const wchar_t* n; St s; int v; };
 static const ActItem acts[] = {{L"Jag musa",CHASE,-1},{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Stek pannekaker",COOK,-1},{L"Bak brød",BREAD,-1},{L"Lag en festkake",CAKE,-1},{L"Jobb på datamaskinen",WORK,-1},{L"Les en bok",READ,-1},{L"Fly med ballonger",BALLOONS,-1},{L"Kjør bil",CAR,-1},{L"Gå på ski",SKI,-1},{L"Kjør snowboard",BOARD,-1},{L"Tryll",MAGIC,-1},{L"Gris",DRAW,PIG},{L"Elefant",DRAW,ELEPHANT},{L"Hund",DRAW,DOG},{L"Høne",DRAW,HEN},{L"Katt",DRAW,CAT},{L"Edderkopp",DRAW,SPIDER},{L"Slange",DRAW,SNAKE},{L"Frosk",DRAW,FROG},{L"Dør",DRAW,DOOR},{L"Romskip",DRAW,UFO},{L"Regnsky",DRAW,CLOUD},{L"Fotball",DRAW,BALLGAME},{L"Seg selv",DRAW,TWIN},{L"Noe som blir feil",DRAW,OOPS},{L"Virvel",DRAW,SWIRL},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
-    {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5}};
+    {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5},{L"Klatre på et vindu",CLIMB,-1}};
 static const int ACTS = sizeof acts / sizeof *acts;
 
 static HINSTANCE hi; static HWND hwnd, owner, bub, dlg, setw; static Sim sim; static World world;

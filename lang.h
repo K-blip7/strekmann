@@ -58,6 +58,7 @@ static const Word words[] = {
     // the welcome
     {L"Hei! Jeg bor her nå.", L"Hi! I live here now.", L"Hallo! Ich wohne jetzt hier."}, {L"Klikk på ikonet mitt ved klokka hvis du vil endre noe.", L"Click my icon next to the clock if you want to change something.", L"Klick auf mein Symbol neben der Uhr, wenn du etwas ändern willst."},
     {L"Trykk %1, så finner jeg på noe!", L"Press %1 and I'll come up with something!", L"Drück %1, dann fällt mir etwas ein!"}, {L"Velg «Gjør noe nå» i menyen, så finner jeg på noe!", L"Choose “Do something now” in the menu and I'll come up with something!", L"Wähle „Jetzt etwas machen“ im Menü, dann fällt mir etwas ein!"},
+    {L"Klatre på et vindu", L"Climb a window", L"Auf ein Fenster klettern"}, {L"Her er det ingenting å klatre på!", L"There is nothing to climb here!", L"Hier gibt es nichts zum Klettern!"},
     // the modes
     {L"Modus", L"Mode", L"Modus"}, {L"Alltid her", L"Always here", L"Immer da"}, {L"På besøk", L"Visiting", L"Zu Besuch"}, {L"Pomodoro", L"Pomodoro", L"Pomodoro"},
     {L"På skjermen hele tiden", L"On the screen all the time", L"Ist die ganze Zeit da"}, {L"Kommer innom av og til", L"Drops by now and then", L"Kommt ab und zu vorbei"}, {L"Borte når du jobber", L"Away while you work", L"Weg, wenn du arbeitest"},

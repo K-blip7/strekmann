@@ -29,6 +29,7 @@ By default he is calm: he sits, reads and sleeps, and comes up with something ab
 - bounces a ball
 - runs, jumps and does somersaults
 - skips rope
+- climbs up on windows, with a ladder when they are high up
 - sings (without sound)
 - dances disco, twist, cancan, robot, halling (a Norwegian folk dance) and macarena
 - makes pancakes, bakes bread and makes a party cake

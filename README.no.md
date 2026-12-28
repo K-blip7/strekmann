@@ -25,6 +25,7 @@ Som standard er han rolig: han sitter, leser og sover, og finner på noe omtrent
 - spretter med ball
 - løper, hopper og slår salto
 - hopper tau
+- klatrer opp på vinduer, med stige når de henger høyt
 - synger (uten lyd)
 - danser disco, twist, cancan, robot, halling og macarena
 - steker pannekaker, baker brød og lager festkake

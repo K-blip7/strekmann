@@ -92,9 +92,10 @@ struct Sim {
     double calm = 0; bool resting = false; int things = 0;       // how often he only sits, reads or sleeps; doing that now; how many things he has done
     bool shy() const { return calm > .5; }                       // the calm levels: gets no livelier when the PC is left alone
     double mousePause = 25;                                      // the shortest time between two hunts for the mouse he starts himself
+    double climbEvery = 0, sinceClimb = 0; bool down = false;       // on the calm levels: goes up on a window again after this many seconds; on his way down to the floor to do so
     void setLevel(int n) {                   // still, calm, medium, active, very active
         static const double L[5][6] = {{1e18, 1e18, 1, 0, 1, 1e9}, {545, 545, .9, .5, .75, 600}, {255, 255, .6, .6, .5, 300}, {60, 52, .5, .6, .15, 25}, {10, 8, .35, .7, 0, 25}};
-        n = std::clamp(n, 0, 4); mousePause = L[n][5]; coolMouse = 5; boredBusy = L[n][0]; boredAlone = L[n][1]; rest = L[n][2]; drive = L[n][3]; calm = L[n][4];
+        n = std::clamp(n, 0, 4); mousePause = L[n][5]; coolMouse = 5; climbEvery = n == 1 ? 325 : n == 2 ? 155 : 0; boredBusy = L[n][0]; boredAlone = L[n][1]; rest = L[n][2]; drive = L[n][3]; calm = L[n][4];
     }
     St wish = STAND; bool wishAny = false; int wishVar = -1; double wishT = 0;   // asked for from the menu (STAND = nothing)
     St nextAct = STAND; int var = 0, lastDance = -1; std::vector<St> bag;
@@ -218,7 +219,7 @@ struct Sim {
         }
         return false;
     }
-    bool planClimb(const World& w, const std::vector<Seg>& sg, double a, double b) {
+    bool planClimb(const World& w, const std::vector<Seg>& sg, double a, double b, bool ladders = false) {      // ladders: rather those he needs the ladder for
         struct C { intptr_t id; int s; double px; }; std::vector<C> c;
         for (auto& k : w.wins) {
             if (gr == TOP && k.id == win) continue;
@@ -232,6 +233,7 @@ struct Sim {
             }
         }
         if (c.empty()) return false;
+        if (ladders) { std::vector<C> high; for (auto& q : c) if (needsLadder(find(w, q.id)->r)) high.push_back(q); if (!high.empty()) c = high; }
         // prefer near ones
         std::sort(c.begin(), c.end(), [&](const C& p, const C& q) { return std::fabs(p.px - x) < std::fabs(q.px - x); });
         C k = c[std::min<size_t>(c.size() - 1, (size_t)(rnd() * rnd() * c.size()))];
@@ -593,12 +595,25 @@ struct Sim {
         }
         walkTo(fx); plan = 2; planId = id; seeking = true; wishT = 20; return true;
     }
+    // up on a window, with the ladder if there is one that high: from the floor at once, from a window he jumps down first
+    bool goClimb(const World& w, double a, double b) {
+        auto sg = segs(w); if (gr == FLOOR) return planClimb(w, sg, a, b, true);
+        const Mon* m = monAt(w, x, y); bool l = x - a < b - x; double fx = l ? std::min(a + .25 * H, x) : std::max(b - .25 * H, x), nx = std::clamp(fx + (l ? -1.2 : 1.2) * H, m->work.l + .3 * H, m->work.r - .3 * H);
+        Sim t = *this; t.gr = FLOOR; t.win = 0; t.x = nx; t.y = floorY(w, nx, y); double c, d;
+        if (!t.span(w, c, d) || !t.planClimb(w, sg, c, d, true)) return false;
+        jx = nx; jy = t.y; walkTo(fx); plan = 2; planId = 0; down = true; return true;
+    }
     void grantWish(const World& w, double dt) {              // as soon as he has both feet on the ground, and has found room for it
         if ((wish == STAND && !wishAny) || inDoor() || speaking() || !line.empty()) return;
         if ((wishT -= dt) < 0) { wish = STAND; wishAny = false; wishVar = -1; return; }
         double a, b;
         if ((gr != TOP && gr != FLOOR) || st == SPLAT || st == CROUCH || st == STUMBLE || !span(w, a, b)) return;
         if (lift > .5) { fall("asked"); return; }                // comes down from the balloons first
+        if (wish == CLIMB) {
+            if (st == WALK && (plan == 1 || plan == 4 || (plan == 2 && down))) return;            // on his way
+            auto sg = segs(w); wishT = 40; if (goClimb(w, a, b) || planClimb(w, sg, a, b)) return;
+            wish = STAND; line = tr(L"Her er det ingenting å klatre på!"); return;
+        }
         if (wishAny) {                                           // the next one in the bag
             size_t i = 0; while (i < bag.size() && bag[i] == SLEEP) i++;
             if (i == bag.size()) { fillBag(); i = bag[0] == SLEEP; }
@@ -635,12 +650,13 @@ struct Sim {
     }
 
     void decide(const World& w) {
-        plan = 0;
+        plan = 0; down = false;
         double a, b; if (!span(w, a, b)) { fall("no-support"); return; }
         if (wish != STAND || wishAny) { go(STAND, .2); return; }      // has something to do already
         if (idle > sleepAfter) { go(SLEEP); return; }
         bool roam = idle > roamAfter && !shy(); auto sg = segs(w);
         if (bored > (roam ? boredAlone : boredBusy) && rnd() < .9 && planPlay(a, b)) return;
+        if (climbEvery > 0 && sinceClimb > climbEvery && !away) { if (goClimb(w, a, b)) return; sinceClimb = climbEvery * .7; }      // nothing to climb: looks again later
         if (!roam && rnd() < calm) {                             // just being there
             double q = rnd();
             if (q < (gr == FLOOR ? .15 : .03) && planClimb(w, sg, a, b)) return;      // up on a window, where he can dangle his legs
@@ -680,6 +696,7 @@ struct Sim {
     void step(double dt, const World& w, double cx, double cy, double idleSec) {
         if (w.mons.empty() || dt <= 0) return;
         double pdt = std::min(dt, .04), k = H / 72;
+        sinceClimb += dt; if (st == CLIMB || st == LADDER) { sinceClimb = 0; if (wish == CLIMB) wish = STAND; }
         clock += dt; t += dt; idle = idleSec; bored += dt;
         eager -= dt; coolMouse -= dt; coolKnock -= dt; ignoreT -= dt; missedT -= dt; if (ignoreT <= 0) ignore = 0;
         double wasX = haveMouse ? mx : cx, wasY = haveMouse ? my : cy;
@@ -849,7 +866,7 @@ struct Sim {
             const Win* q = find(w, planId);
             if (q && needsLadder(q->r) && sideSeen(w, planId, planSide, y) && std::fabs((planSide < 0 ? q->r.l - (.13 + LEAN) * H : q->r.r + (.13 + LEAN) * H) - x) < .3 * H) { raiseLadder(w, q->r); return; }
         } else if (pl == 2) {
-            if (planId == 0) { bool all = seeking; jumpTo(jx, jy, 0); through = all; return; }
+            if (planId == 0) { bool all = seeking || down; down = false; jumpTo(jx, jy, 0); through = all; return; }
             for (auto& s : segs(w)) if (s.id == planId && jx >= s.l && jx <= s.r && std::fabs(s.y - jy) < 4) { jumpTo(jx, s.y, planId); return; }
         }
         if (rnd() < .5) go(SIT, (idle > roamAfter ? rnd(3, 6) : rnd(8, 25)) * rest); else decide(w);
