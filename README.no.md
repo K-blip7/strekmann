@@ -32,7 +32,7 @@ Som standard er han rolig: han sitter, leser og sover, og finner på noe omtrent
 - jobber på datamaskinen eller leser en bok
 - kaster papirfly
 - flyr med ballonger, kjører bil, går på ski, kjører snowboard og tryller, og sier noe i en **snakkeboble**
-- spiller fiolin, gitar, trommer, cello, kontrabass, flygel, trompet og trekkspill, og hver gang skjer det noe uventet
+- spiller fiolin, gitar, trommer, cello, kontrabass, flygel, trompet og trekkspill, og hver gang skjer det noe uventet. Noen ganger holder han konsert for dyrene fra tavla, men de er ikke lette å holde våkne
 - tegner noe på en tavle, og så blir det levende. Det er 15 ulike tegninger: grisen jager ham, elefanten spruter vann på ham, katten vil ha musepekeren din, frosken spiser snakkeboblen hans, døra fører ham til et annet sted på skjermen, og noen ganger er det tavla som tar *ham*
 - tar en lur
 - får støt når du setter laderen i PC-en: et lyn slår ned i rumpa hans, håret står rett opp, og han klager litt etterpå

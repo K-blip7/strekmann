@@ -36,7 +36,7 @@ By default he is calm: he sits, reads and sleeps, and comes up with something ab
 - works on the computer or reads a book
 - throws a paper plane
 - flies with balloons, drives a car, goes skiing and snowboarding and does magic, and says something in a **speech bubble**
-- plays the violin, guitar, drums, cello, double bass, grand piano, trumpet and accordion, and every time something unexpected happens
+- plays the violin, guitar, drums, cello, double bass, grand piano, trumpet and accordion, and every time something unexpected happens. Sometimes he gives a concert for the animals from the board, but they are not easy to keep awake
 - draws something on a board, and then it comes alive. There are 15 different drawings: the pig chases him, the elephant sprays water on him, the cat wants your mouse pointer, the frog eats his speech bubble, the door takes him to another place on the screen, and sometimes the board gets *him*
 - takes a nap
 - gets a shock when you plug in the charger: lightning strikes his bum, his hair stands on end, and he complains a little afterwards
