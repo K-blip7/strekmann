@@ -829,8 +829,9 @@ struct Sim {
             break;
         case CLIMB: {
             const Win* q = find(w, win); if (!q) { fall("window-gone"); break; }
-            x = side < 0 ? q->r.l - .13 * H : q->r.r + .13 * H; face = -side;
-            y -= ((y - .9 * H > q->r.b) ? 9 : 1.5) * H * pdt; phase += pdt * 8;
+            face = -side; double up = (y - q->r.t) / H;               // pulls himself over the edge at the end
+            y -= (y - .9 * H > q->r.b ? 9 : up < 1 ? 1.15 : 1.5) * H * pdt; if (up > 1) phase += pdt * 8;
+            x = (side < 0 ? q->r.l : q->r.r) + side * (.13 - .28 * ease((.45 - (y - q->r.t) / H) / .45)) * H;
             if (y <= q->r.t) {
                 y = q->r.t; gr = TOP; double a, b;
                 if (!span(w, a, b)) { fall("no-room"); break; }
@@ -1023,7 +1024,12 @@ struct Sim {
         case WALK: if (runUp()) { rate = 35; set({0,.44,1,0,.22, .9*s,.35+1.3*std::max(0.0,c), -.9*s,.35+1.3*std::max(0.0,-c), -1.0*s,1.4, 1.0*s,1.4}); break; }
             rate = 30; set({0,.44,1,0,.06, .5*s,.15+.75*std::max(0.0,c), -.5*s,.15+.75*std::max(0.0,-c), -.5*s,.35, .5*s,.35}); break;
         case CHASE: rate = 35; set({0,.44,1,0,.25, .85*s,.3+1.2*std::max(0.0,c), -.85*s,.3+1.2*std::max(0.0,-c), 1.9+.2*s,.3, 1.6-.2*s,.4}); break;
-        case CLIMB: rate = 25; set({0,.36,0,0,.12, 1.0+.45*s,1.5, 1.0-.45*s,1.5, 2.5-.4*s,.35, 2.5+.4*s,.35}); break;
+        case CLIMB: {
+            double h = (y - last.t) / H, fw = ((side < 0 ? last.l : last.r) - x) * face / H, u = ease((.75 - h) / .65), hip = .36 - .06 * u, le = .12 + .4 * u;      // the edge, seen from his feet; u: on his way over it
+            rate = 25; set({0,hip,0,0,le, 1.0+.45*s*(1-u)+.95*u,1.5+.45*u, 1.0-.45*s*(1-u)-.75*u,1.5-.9*u, 2.5-.4*s,.35, 2.5+.4*s,.35});
+            double sx = .279 * std::sin(le), su = hip + .279 * std::cos(le);
+            for (int i = 9; i < 13; i += 2) if (su - .19 * std::cos(q.v[i]) - .2 * std::cos(q.v[i] + q.v[i+1]) > h - .02) { rate = 40; aim(fw + (i == 9 ? .06 : .02) - sx, h + .01 - su, q.v[i], q.v[i+1]); }      // no higher than the edge: there the hands hold on
+            break; }
         case LADDER:
             if (t < 1.5) { double u = std::min(1.0, t / 1.1); set({0,.44,1,0,-.1*u, .2,.1,-.2,.1, 1.3+1.0*u+.2*std::sin(t*14)*(1-u),.35, 1.0+1.0*u-.2*std::sin(t*14)*(1-u),.45}); }
             else { rate = 25; set({0,.38,0,0,.1, .85+.45*s,1.3, .85-.45*s,1.3, 2.3-.4*s,.4, 2.3+.4*s,.4}); }

@@ -82,6 +82,10 @@ int main() {
         s.texts[k] = {L"bare denne"}; s.play((St)(BALLOONS + k)); for (int i = 0; i < 400 && s.bubble.empty(); i++) s.step(D, w, -999, -999, 0); if (s.bubble != L"bare denne") kept = false;
         s.texts[k].clear(); s.speak(k); if (s.bubble.empty()) kept = false; }
       CHECK(shown, "alle standardtekstene kommer, og boblen forsvinner etterpaa"); CHECK(varied, "aldri samme tekst to ganger paa rad"); CHECK(kept, "egne tekster brukes, tom liste gir standard"); }
+    { int air = 0, n = 0, tops = 0; double worst = 0; for (int r = 0; r < 24; r++) { World w = base(); if (r % 3 == 1) w.wins[0].r.b = 1032; Sim s; s.rng.seed(r); s.H = r % 2 ? 72 : 130; s.catchMouse = false; s.side = r % 4 < 2 ? -1 : 1; auto& k = w.wins[s.side < 0 ? 0 : 1].r; s.x = s.side < 0 ? k.l : k.r; s.y = k.b - 5; s.attach(w, SIDE, s.side < 0 ? 1 : 2); s.go(CLIMB); s.face = s.faceS = -s.side; double px = 0;
+        for (int i = 0; i < 60 * 12 && s.st == CLIMB; i++) { s.step(D, w, -999, -999, 0); if (px && std::fabs(s.x - px) > .06 * s.H) air++; px = s.x; if (s.t < .3 || s.st != CLIMB || s.y - k.t < .2 * s.H) continue; Figure f = s.figure(); for (int a : {6, 8}) { double over = (k.t - (s.y + f.lines[a].y1)) / s.H; worst = std::max(worst, over); n++; if (over > .1) air++; } }
+        if (s.gr == TOP) tops++; }
+      CHECK(!air && tops == 24 && n > 1000, "hendene holder i kanten naar han klatrer over den (hoeyest %.2f over)", worst); }
     // the shock
     { bool hit = true, sky = true, says = true, on_ = true; for (int a = SIT; a < STATES; a++) for (int r = 0; r < 4; r++) { St q = (St)a; if (q == ENTER || q == LEAVE || q == GONE || q == SHOCK || q == LADDER || q == CLIMB || q == HANG || q == JUMP || q == FALL) continue; World w = base(); Sim s = on(w, 1, 650); s.rng.seed(r); s.catchMouse = false; if (Sim::playing(q)) s.play(q); else s.go(q, 3); for (int i = 0; i < 60 * (1 + 2 * r); i++) s.step(D, w, -999, -999, 0);
         if (!s.zap()) { hit = false; continue; } bool got = false; for (int i = 0; i < 60 * 15 && !got; i++) { s.step(D, w, -999, -999, 0); got = s.st == SHOCK; } if (!got) { hit = false; printf("  ingen stoet fra %s\n", stName[a]); continue; }
