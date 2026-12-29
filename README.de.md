@@ -34,6 +34,7 @@ Normalerweise ist er ruhig: Er sitzt, liest und schläft, und etwa alle zehn Min
 - arbeitet am Computer oder liest ein Buch
 - wirft Papierflieger
 - fliegt mit Ballons, fährt Auto, Ski und Snowboard, zaubert und sagt dabei etwas in einer **Sprechblase**
+- spielt Geige, Gitarre, Schlagzeug, Cello, Kontrabass, Flügel, Trompete und Akkordeon, und jedes Mal passiert etwas Unerwartetes
 - malt etwas an eine Tafel, und dann wird es lebendig. Es gibt 15 verschiedene Zeichnungen: Das Schwein jagt ihn, der Elefant spritzt ihn nass, die Katze will deinen Mauszeiger, der Frosch frisst seine Sprechblase, die Tür bringt ihn an einen anderen Ort auf dem Bildschirm, und manchmal holt die Tafel *ihn*
 - macht ein Nickerchen
 - bekommt einen Schlag, wenn du das Ladekabel einsteckst: Ein Blitz trifft seinen Po, die Haare stehen ihm zu Berge, und danach beschwert er sich ein bisschen
@@ -41,6 +42,8 @@ Normalerweise ist er ruhig: Er sitzt, liest und schläft, und etwa alle zehn Min
 ![Strekmann malt Tiere, die lebendig werden](bilder/tavla.de.png)
 
 ![Weitere Zeichnungen, die lebendig werden](bilder/tavla2.de.png)
+
+![Strekmann spielt acht Instrumente](bilder/musikk.gif)
 
 ![Ein Blitz trifft Strekmanns Po, und er sagt „Au! Das hab ich gespürt!“](bilder/stot.de.gif)
 

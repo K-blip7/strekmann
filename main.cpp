@@ -33,7 +33,8 @@ static const IntItem akeys[] = {{L"Ctrl+Alt+S",'S'},{L"Ctrl+Alt+D",'D'},{L"Ctrl+
 static const IntItem pkeys[] = {{L"Ctrl+Alt+P",'P'},{L"Ctrl+Alt+H",'H'},{L"Ctrl+Alt+F10",VK_F10},{L"Ingen",0}};   // hides him and brings him back
 struct ActItem { const wchar_t* n; St s; int v; };
 static const ActItem acts[] = {{L"Jag musa",CHASE,-1},{L"Sprett med ball",BALL,-1},{L"Løp",RUN,-1},{L"Hopp",HOP,-1},{L"Hopp tau",ROPE,-1},{L"Syng",SING,-1},{L"Stek pannekaker",COOK,-1},{L"Bak brød",BREAD,-1},{L"Lag en festkake",CAKE,-1},{L"Jobb på datamaskinen",WORK,-1},{L"Les en bok",READ,-1},{L"Fly med ballonger",BALLOONS,-1},{L"Kjør bil",CAR,-1},{L"Gå på ski",SKI,-1},{L"Kjør snowboard",BOARD,-1},{L"Tryll",MAGIC,-1},{L"Gris",DRAW,PIG},{L"Elefant",DRAW,ELEPHANT},{L"Hund",DRAW,DOG},{L"Høne",DRAW,HEN},{L"Katt",DRAW,CAT},{L"Edderkopp",DRAW,SPIDER},{L"Slange",DRAW,SNAKE},{L"Frosk",DRAW,FROG},{L"Dør",DRAW,DOOR},{L"Romskip",DRAW,UFO},{L"Regnsky",DRAW,CLOUD},{L"Fotball",DRAW,BALLGAME},{L"Seg selv",DRAW,TWIN},{L"Noe som blir feil",DRAW,OOPS},{L"Virvel",DRAW,SWIRL},{L"Kast papirfly",PLANE,-1},{L"Ta en lur",SLEEP,-1},
-    {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5},{L"Klatre på et vindu",CLIMB,-1},{L"Få støt",SHOCK,-1}};
+    {L"Dans disco",DANCE,0},{L"Dans twist",DANCE,1},{L"Dans cancan",DANCE,2},{L"Dans robot",DANCE,3},{L"Dans halling",DANCE,4},{L"Dans macarena",DANCE,5},{L"Klatre på et vindu",CLIMB,-1},{L"Få støt",SHOCK,-1},
+    {L"Spill fiolin",MUSIC,VIOLIN},{L"Spill gitar",MUSIC,GUITAR},{L"Spill trommer",MUSIC,DRUMS},{L"Spill cello",MUSIC,CELLO},{L"Spill kontrabass",MUSIC,BASS},{L"Spill flygel",MUSIC,PIANO},{L"Spill trompet",MUSIC,TRUMPET},{L"Spill trekkspill",MUSIC,ACCORDION}};
 static const int ACTS = sizeof acts / sizeof *acts;
 
 static HINSTANCE hi; static HWND hwnd, owner, bub, dlg, setw; static Sim sim; static World world;
@@ -545,12 +546,12 @@ static void newsDraw(DRAWITEMSTRUCT* i) {
     DrawTextW(i->hDC, news.c_str(), -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX); SelectObject(i->hDC, o); DeleteObject(f);
 }
 // where each thing he can do is found in the menu
-static const wchar_t* groupName[] = {L"Lek og sport", L"Lag mat", L"På tur", L"Dans og show", L"Rolige ting", L"Tegn på tavla"};
+static const wchar_t* groupName[] = {L"Lek og sport", L"Lag mat", L"På tur", L"Dans og show", L"Musikk", L"Rolige ting", L"Tegn på tavla"}; static const int GROUPS = 7;
 static int groupOf(St s) {
-    switch (s) { case COOK: case BREAD: case CAKE: return 1; case BALLOONS: case CAR: case SKI: case BOARD: return 2; case SING: case MAGIC: case DANCE: case SHOCK: return 3; case WORK: case READ: case SLEEP: return 4; case DRAW: return 5; default: return 0; }
+    switch (s) { case COOK: case BREAD: case CAKE: return 1; case BALLOONS: case CAR: case SKI: case BOARD: return 2; case SING: case MAGIC: case DANCE: case SHOCK: return 3; case MUSIC: return 4; case WORK: case READ: case SLEEP: return 5; case DRAW: return 6; default: return 0; }
 }
 static void menu() {
-    HMENU m = CreatePopupMenu(), ma = CreatePopupMenu(), ml = CreatePopupMenu(), mm = CreatePopupMenu(), g[6]; for (auto& k : g) k = CreatePopupMenu();
+    HMENU m = CreatePopupMenu(), ma = CreatePopupMenu(), ml = CreatePopupMenu(), mm = CreatePopupMenu(), g[GROUPS]; for (auto& k : g) k = CreatePopupMenu();
     if (newest > verNum("\"" VER_TEXT "\"")) {
         news = tr(fetching ? L"Laster ned versjon %1…" : L"★ Oppdater til versjon %1 og start på nytt", verText(newest));
         if (fetching) AppendMenuW(m, MF_GRAYED, C_UPDATE, news.c_str()); else AppendMenuW(m, MF_OWNERDRAW, C_UPDATE, 0); SetMenuDefaultItem(m, C_UPDATE, FALSE); AppendMenuW(m, MF_SEPARATOR, 0, 0);
@@ -559,7 +560,7 @@ static void menu() {
     std::wstring hide = tr(L"Pause (gjem ham)"); for (auto& k : pkeys) if (pkey && pkeyOk && k.v == pkey) hide += std::wstring(L"\t") + tr(k.n);
     AppendMenuW(ma, 0, C_ANY, any.c_str()); AppendMenuW(ma, MF_SEPARATOR, 0, 0);
     for (int i = 0; i < ACTS; i++) AppendMenuW(g[groupOf(acts[i].s)], 0, C_ACT + i, tr(acts[i].n));
-    for (int i = 0; i < 6; i++) AppendMenuW(ma, MF_POPUP, (UINT_PTR)g[i], tr(groupName[i]));
+    for (int i = 0; i < GROUPS; i++) AppendMenuW(ma, MF_POPUP, (UINT_PTR)g[i], tr(groupName[i]));
     for (int i = 0; i < 5; i++) AppendMenuW(ml, levels[i].v == level ? MF_CHECKED : 0, C_LEVEL + i, tr(levels[i].n));
     for (int i = 0; i < 3; i++) AppendMenuW(mm, modes[i].v == sim.mode ? MF_CHECKED : 0, C_MODE + i, tr(modes[i].n));
     AppendMenuW(m, MF_POPUP, (UINT_PTR)mm, tr(L"Modus")); AppendMenuW(m, MF_POPUP, (UINT_PTR)ma, tr(L"Gjør noe nå")); AppendMenuW(m, paused ? MF_CHECKED : 0, C_PAUSE, hide.c_str()); AppendMenuW(m, MF_POPUP, (UINT_PTR)ml, tr(L"Hvor aktiv han er"));

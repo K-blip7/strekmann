@@ -18,9 +18,9 @@ struct World { std::vector<Win> wins; std::vector<Mon> mons; };
 
 enum St { SIT, STAND, WALK, CLIMB, JUMP, FALL, SPLAT, CROUCH, SLEEP, WAVE, CHASE, HANG, STUMBLE, LADDER, ENTER, LEAVE, GONE,
           BALL, RUN, HOP, ROPE, SING, DANCE, COOK, PLANE, BREAD, CAKE, WORK, READ,
-          BALLOONS, CAR, SKI, BOARD, MAGIC, SHOCK, DRAW, STATES };   // the last seven come with a speech bubble   // things he does when he is bored
+          BALLOONS, CAR, SKI, BOARD, MAGIC, SHOCK, MUSIC, DRAW, STATES };   // the last eight come with a speech bubble   // things he does when he is bored
 static const char* stName[] = {"SIT","STAND","WALK","CLIMB","JUMP","FALL","SPLAT","CROUCH","SLEEP","WAVE","CHASE","HANG","STUMBLE","LADDER","ENTER","LEAVE","GONE",
-    "BALL","RUN","HOP","ROPE","SING","DANCE","COOK","PLANE","BREAD","CAKE","WORK","READ","BALLOONS","CAR","SKI","BOARD","MAGIC","SHOCK","DRAW"};
+    "BALL","RUN","HOP","ROPE","SING","DANCE","COOK","PLANE","BREAD","CAKE","WORK","READ","BALLOONS","CAR","SKI","BOARD","MAGIC","SHOCK","MUSIC","DRAW"};
 enum Gr { AIR, FLOOR, TOP, SIDE, MOUSE, RUNGS };
 
 struct Pose {
@@ -42,9 +42,11 @@ static const double REACH = 1.1;            // hands above feet with the arms st
 static const double UP = 1.95, DOWN = 1.15; // how far the picture reaches above and below his feet
 static const int DANCES = 6;                // disco, twist, can-can, robot, halling, macarena
 
+enum { VIOLIN, GUITAR, DRUMS, CELLO, BASS, PIANO, TRUMPET, ACCORDION, TUNES };     // what he plays
+
 // what he says; the user can replace each list
 static const int TALKS = STATES - BALLOONS + 1;          // drawing has two lists: before, and when the animal wakes up
-static const wchar_t* talkName[TALKS] = {L"Ballonger", L"Bil", L"Ski", L"Snowboard", L"Trylling", L"Støt", L"Tavle", L"Tavle: dyret våkner"};
+static const wchar_t* talkName[TALKS] = {L"Ballonger", L"Bil", L"Ski", L"Snowboard", L"Trylling", L"Støt", L"Musikk", L"Tavle", L"Tavle: dyret våkner"};
 enum { PIG, ELEPHANT, DOG, HEN, CAT, SPIDER, SNAKE, FROG, DOOR, UFO, CLOUD, BALLGAME, TWIN, OOPS, SWIRL, BEASTS, CHICK = BEASTS, SUN, PONY };    // what he draws on the board
 typedef std::vector<std::wstring> Texts;
 static Texts standardTexts(int k) {                      // in the language that is chosen
@@ -55,6 +57,7 @@ static Texts standardTexts(int k) {                      // in the language that
         {L"Se på dette trikset!", L"Ny personlig rekord!", L"Jeg lander alltid! Nesten.", L"Wohoo!", L"Hvem trenger skiheis?"},
         {L"Abrakadabra!", L"Simsalabim!", L"Ta-da!", L"Hvor kom den fra?", L"Ingenting i ermene!"},
         {L"Au! Det merket jeg!", L"Hvem satte inn den?!", L"Rumpa mi er 100 % ladet!", L"Du kunne ha advart meg!", L"Nå er jeg helt våken!", L"Det lukter svidd …"},
+        {L"Det var meningen!", L"Takk, takk! Takk skal dere ha!", L"Det sto sånn i notene!", L"Jeg må nok øve litt mer.", L"Bravo! Ekstranummer!", L"Musikk er farlig!"},
         {L"Nå skal du få se!", L"Jeg er en stor kunstner!", L"Hva skal jeg tegne i dag?", L"Kunst er lett!", L"Følg godt med nå!"},
         {L"Oi! Den lever!", L"Dette var ikke planen!", L"Hjelp!", L"Jeg tegner visst litt for bra!", L"Hei på deg! Snill, sant?"}};
     Texts o; for (auto t : T[k]) o.push_back(tr(t)); return o;
@@ -100,7 +103,7 @@ struct Sim {
         n = std::clamp(n, 0, 4); mousePause = L[n][5]; coolMouse = 5; climbEvery = n == 1 ? 325 : n == 2 ? 155 : 0; boredBusy = L[n][0]; boredAlone = L[n][1]; rest = L[n][2]; drive = L[n][3]; calm = L[n][4];
     }
     St wish = STAND; bool wishAny = false; int wishVar = -1; double wishT = 0;   // asked for from the menu (STAND = nothing)
-    St nextAct = STAND; int var = 0, lastDance = -1; std::vector<int> bag;
+    St nextAct = STAND; int var = 0, lastDance = -1, lastTune = -1; std::vector<int> bag;
     double lad = 0, ladX = 0, ladY = 0, ladTx = 0, ladTy = 0, ladEnd = 0;   // ladder: how far out (0-1), foot, top, height where he lets go
     Texts texts[TALKS]; int lastText[TALKS]; int said = 0;   // his lines, and which one came last
     std::wstring bubble; double bubbleT = 0, bubbleDur = 0;  // what he is saying now
@@ -265,7 +268,7 @@ struct Sim {
 
     // ---- boredom ----
     static double room(St s) {               // free space needed on each side
-        switch (s) { case RUN: return 1.6; case COOK: return .95; case BREAD: case CAKE: case WORK: case MAGIC: return 1.05; case CAR: return 2.2; case SKI: case BOARD: return 2; case DRAW: return 2.6; case BALLOONS: return .6; case SLEEP: return .8; case DANCE: return .6; case HOP: return .35; default: return .5; }
+        switch (s) { case RUN: return 1.6; case COOK: return .95; case BREAD: case CAKE: case WORK: case MAGIC: return 1.05; case CAR: return 2.2; case SKI: case BOARD: return 2; case DRAW: return 2.6; case MUSIC: return 1.9; case BALLOONS: return .6; case SLEEP: return .8; case DANCE: return .6; case HOP: return .35; default: return .5; }
     }
     static bool playing(St s) { return s >= BALL; }
     // every activity comes once before any is repeated; those without room wait
@@ -444,7 +447,8 @@ struct Sim {
 
     // is it time for the next line, or will it be in "ahead" seconds?
     bool lineDue(int k, double ahead = 0) const {
-        static const double AT[TALKS] = {2.4, 5.4, 4.1, 4.1, 4.4, 1.5, 2.3, 99}, AGAIN[TALKS] = {8.4, 13.6, 12.6, 12.6, 10.4, 99, LANDED, 99};   // on snow: after the jumps
+        static const double AT[TALKS] = {2.4, 5.4, 4.1, 4.1, 4.4, 1.5, 9, 2.3, 99}, AGAIN[TALKS] = {8.4, 13.6, 12.6, 12.6, 10.4, 99, 99, LANDED, 99};   // on snow: after the jumps
+        if (st == MUSIC) return said == 0 && t + ahead > tuneAt();
         return (said == 0 && t + ahead > AT[k]) || (said == 1 && t + ahead > AGAIN[k] && dur - t > 3 && (st == DRAW || texts[k].size() > 1));
     }
     // ---- the modes: always here, on a visit now and then, or away while you work and here in the breaks (pomodoro) ----
@@ -561,7 +565,7 @@ struct Sim {
         if (st == DRAW && said >= 2 && act > at) {
             const Say& q = SAY[var][said - 2]; said++; beastSays = q.beast; bubble = tr(q.s); bubbleT = 0; bubbleDur = q.dur;
         } else if (st == DRAW && said < 2 && lineDue(k)) speak(k + said++);
-        else if (st != DRAW && lineDue(k)) { said++; speak(k); if (st == SHOCK) dur = std::max(dur, t + bubbleDur + .3); }
+        else if (st != DRAW && lineDue(k)) { said++; speak(k); if (st == SHOCK) dur = std::max(dur, t + bubbleDur + .3); if (st == MUSIC) dur = std::max(dur, t + bubbleDur + 1.3); }
     }
     bool rides(St s) const { return s == RUN || s == CAR || s == SKI || s == BOARD; }
     // ---- the deck: every movement is a card of its own, each dance and each drawing too, and all come once before any is repeated ----
@@ -570,7 +574,7 @@ struct Sim {
     static int cardV(int c) { return c % 32 - 1; }
     static std::vector<int> fullBag() {
         std::vector<int> d; for (St s : {BALL, RUN, HOP, ROPE, SING, COOK, PLANE, BREAD, CAKE, WORK, READ, BALLOONS, CAR, SKI, BOARD, MAGIC, SLEEP, CLIMB}) d.push_back(card(s));
-        for (int i = 0; i < DANCES; i++) d.push_back(card(DANCE, i)); for (int i = 0; i < BEASTS; i++) d.push_back(card(DRAW, i)); return d;
+        for (int i = 0; i < DANCES; i++) d.push_back(card(DANCE, i)); for (int i = 0; i < TUNES; i++) d.push_back(card(MUSIC, i)); for (int i = 0; i < BEASTS; i++) d.push_back(card(DRAW, i)); return d;
     }
     void fillBag() { bag = fullBag(); std::shuffle(bag.begin(), bag.end(), rng); }
     static St family(St s) { return s == BREAD || s == CAKE ? COOK : s == BOARD ? SKI : s; }      // things that look alike do not follow each other
@@ -679,6 +683,7 @@ struct Sim {
         case SKI: case BOARD: tx = x; go(s, 20.5); break;
         case MAGIC: go(s, 14); break;
         case SHOCK: go(s, 6); break;
+        case MUSIC: { static const double T[TUNES] = {13, 14, 15, 15.5, 14.5, 13.5, 16, 13.5}; do var = (int)(rnd() * TUNES) % TUNES; while (var == lastTune); if (v >= 0) var = v; lastTune = var; stage = x; dirS = face; go(s, T[var]); break; }
         case DRAW: { if (v < 0) { if (drawBag.empty()) { for (int i = 0; i < BEASTS; i++) drawBag.push_back(i); std::shuffle(drawBag.begin(), drawBag.end(), rng); if (drawBag.back() == lastBeast) std::swap(drawBag.back(), drawBag.front()); } v = drawBag.back(); drawBag.pop_back(); }
             var = lastBeast = v; moved = false; catU = 1.6; catV = catY = catVY = 0; past.clear();
             fin = (int)(rnd() * 6) % 6; stage = x; dirS = face; manU = manV = act = 0; go(s, 60); break; }       // the real length is known when the animal is loose
@@ -865,8 +870,8 @@ struct Sim {
             break; }
         case JUMP: case FALL: air(pdt, w); break;
         case BALL: case RUN: case HOP: case ROPE: case SING: case DANCE: case COOK: case PLANE: case BREAD: case CAKE: case WORK: case READ:
-        case BALLOONS: case CAR: case SKI: case BOARD: case MAGIC: case SHOCK: case DRAW: {
-            double a, b, edge = st == CAR ? .75 : st == RUN || st == DRAW ? .3 : .45, m = (st == SHOCK ? -.2 : rides(st) || st == DRAW ? edge : room(st) * .9) * H; if (!span(w, a, b)) { fall("no-room"); break; }
+        case BALLOONS: case CAR: case SKI: case BOARD: case MAGIC: case SHOCK: case MUSIC: case DRAW: {
+            double a, b, edge = st == CAR ? .75 : st == RUN || st == DRAW ? .3 : .45, m = (st == SHOCK ? -.2 : rides(st) || st == DRAW || st == MUSIC ? edge : room(st) * .9) * H; if (!span(w, a, b)) { fall("no-room"); break; }
             if (t > dur || x < a + m || x > b - m) { if (!resting) bored = 0; resting = false; go(STAND, rnd(1, 2.5)); break; }
             if (st == BALLOONS && t < 1) flyH = std::clamp((y - monAt(w, x, y - 1)->full.t) / H - 2.4, .4, 2.2);
             if (rides(st)) {
@@ -881,6 +886,7 @@ struct Sim {
                 x += (d > 0 ? 1 : -1) * std::min(std::fabs(d), sp * H * pdt); phase += pdt * (st == RUN ? 16 : sp * 3);
             }
             if (st == DRAW) drawStep(pdt, w);
+            if (st == MUSIC) tuneStep(pdt);
             if (st == PLANE) { double u = planeU(); face = u < 0 ? var : (planeAt(u).x < 0 ? -1 : 1); }
             break; }
         }
@@ -956,9 +962,9 @@ struct Sim {
     }
     double cookLeft() const { return dur - t; }              // the last seconds he eats
     double flip() const { double c = std::fmod(t, 2.4); return c < 1.5 || cookLeft() < 3.4 ? 0 : (c - 1.5) / .9; }
-    double canvasHalf() const { return st == DRAW ? 4.7 : st == PLANE ? 2.3 : 1.5; }
+    double canvasHalf() const { return st == DRAW ? 4.7 : st == PLANE ? 2.3 : st == MUSIC ? 2.7 : 1.5; }
     // pixels above his feet and in all; as long as the ladder is out the picture covers all of it
-    double canvasTop() const { return st == BALLOONS ? 4.8 : st == DRAW ? 3 : st == SHOCK ? std::max(2.5, t < 1.2 ? (y - skyY) / H + .1 : 0) : UP; }
+    double canvasTop() const { return st == BALLOONS ? 4.8 : st == DRAW || st == MUSIC ? 3 : st == SHOCK ? std::max(2.5, t < 1.2 ? (y - skyY) / H + .1 : 0) : UP; }
     double canvasUp() const { return lad > 0 ? y - ladTy + 2 * H : canvasTop() * H; }
     // tricks on skis and snowboard: -1 on the ground, 0-1 through the air; n counts them
     double trick(int& n) const { static const double J[4] = {1.8, 3.1, 10.4, 11.5}; for (n = 0; n < 4; n++) if (t >= J[n] && t < J[n] + .85) return (t - J[n]) / .85; return -1; }
@@ -969,6 +975,87 @@ struct Sim {
     // ---- pose ----
     static void aim(double dx, double du, double& a, double& e) {            // arm angles that put the hand at (dx, du) from the shoulder
         double D = std::clamp(std::hypot(dx, du), .08, .385); a = std::atan2(dx, -du) - std::acos((.0361 + D * D - .04) / (.38 * D)); e = PI - std::acos(std::clamp((.0361 + .04 - D * D) / .076, -1.0, 1.0));
+    }
+    // ---- the orchestra: each one plays nicely at first, and then something happens ----
+    static double span01(double a, double from, double to) { return std::clamp((a - from) / (to - from), 0.0, 1.0); }
+    double tuneAt() const { static const double A[TUNES] = {9, 10.5, 11.6, 12, 11, 9, 7.9, 9.5}; return A[var]; }     // when he says something about it
+    // how far he is from where he began, in H towards the instrument
+    double slideAt(double a) const {
+        switch (var) {
+        case GUITAR: return 1.3 * (1 - std::pow(1 - span01(a, 5.2, 7), 2));
+        case DRUMS: return kf(a, {{6.95,0},{8.4,1.25},{8.95,1.25},{10.4,-1.0}});
+        case BASS: return kf(a, {{7.0,0},{7.6,-.25}});
+        case PIANO: return .85 * span01(a, 7.1, 7.85) + .6 * span01(a, dur - 1.1, dur - .5);
+        default: return 0; }
+    }
+    void tuneStep(double dt) {
+        double v = slideAt(t + .01) - slideAt(t - .01); x = stage + dirS * slideAt(t) * H;
+        if (var == DRUMS) { face = std::fabs(v) < .002 ? (t > 8.4 && t < 10.4 ? face : dirS) : v > 0 ? dirS : -dirS; phase += dt * 16; }
+    }
+    Pt cymbal(double a) const {              // where it is when it has left the stand
+        if (a < 7) { double u = span01(a, 6.5, 7); return {.8 + .12 * u, .88 - .71 * u * u + .5 * u * (1 - u)}; }
+        return {kf(a, {{6.9,.9},{8.35,1.8},{8.5,1.8},{10.3,-1.4}}), .17};
+    }
+    double bellows(double a) const { double w = .16 + .07 * std::sin(a * 3.2); if (a > 5.4) w += (.375 - w) * ease((a - 5.4) / 1.2); if (a > 7) w += (.09 - w) * span01(a, 7, 7.1); if (a > 9.2) w += .05 * std::fabs(std::sin(a * 2)) * ease((a - 9.2) / .5); return w; }
+    bool tuneOn(double a) const {            // is there music at this moment?
+        switch (var) { case VIOLIN: return a > .7 && a < 6.9; case GUITAR: return a > .6 && a < 9.8; case CELLO: return a > .9 && a < dur - 1.6; case BASS: return (a > 1.2 && a < 6.3) || (a > 10.2 && a < 10.7); case PIANO: return a > 1.9 && a < 6.9; case TRUMPET: return a > 11.2 && a < dur - .8; case ACCORDION: return a > .6 && a < 5.6; default: return false; }
+    }
+    double blow(double a) const { return std::max({ease((a - .9) / .2) * ease((1.9 - a) / .2) * .4, ease((a - 2.9) / .3) * ease((4.1 - a) / .2) * .7, ease((a - 4.7) / .8) * ease((6.7 - a) / .1)}); }      // into a trumpet that does not want to
+    void tunePose(Pose& q, double& rate, double& up, double& turn) const {
+        double A = .3, E = .3, B = -.3, F = .3, S = std::sin(t * 13);
+        auto set = [&](std::initializer_list<double> l) { int i = 0; for (double v : l) q.v[i++] = v; };
+        auto hold = [&](double le, double a, double u, double& p1, double& p2) { double v = u - .279; aim(a * std::cos(le) + v * std::sin(le), -a * std::sin(le) + v * std::cos(le), p1, p2); };      // along and up his body from the hip
+        auto at = [&](double le, double hip, double a, double u, double& p1, double& p2) { aim(a - .279 * std::sin(le), u - hip - .279 * std::cos(le), p1, p2); };         // from the ground where he is
+        auto stand = [&](double le) { set({0,.44,1,0,le, .15,.06,-.15,.06, A,E, B,F}); };
+        auto sit = [&](double le) { set({0,.3,0,0,le, 1.35,1.3,1.25,1.25, A,E, B,F}); };
+        auto cheer = [&] { up = .1 * std::fabs(std::sin(t * 7)); set({0,.44,1,0,-.06, .15,.06,-.15,.06, 2.6+.1*S,.1, -2.6-.1*S,-.1}); };
+        rate = 25;
+        switch (var) {
+        case VIOLIN: {
+            double le = -.04 + .07 * std::sin(t * 1.7); hold(le, .33, .285, B, F);
+            if (t < 7) { double d = .11 + .17 * (.5 + .5 * std::sin(t * (t > 4.6 ? 9 : 4.6))); hold(le, .24 + .2 * d, .35 - .98 * d, A, E); rate = 35; stand(le); }
+            else if (t < 8.6) { A = 2.3 + .1 * S; E = .3; stand(-.18); }                              // follows the bow with his eyes
+            else { A = .9; E = 1.3 + .1 * std::sin(t * 4); stand(.02 * std::sin(t * 9)); } break; }
+        case GUITAR: {
+            bool down = t > 5.35 && t < 10; double le = t < 5.2 ? .08 + .16 * std::sin(t * 9) : down ? -.42 + .06 * std::sin(t * 9) : .12; rate = 32;
+            hold(le, .1, t < 10 ? .05 + .06 * std::sin(t * (down ? 31 : 18)) : .04, A, E); hold(le, .31 + .035 * std::sin(t * (down ? 7 : 3)), .13, B, F);
+            if (down) set({0,.22,1,0,le, .3,1.9,.12,1.7, A,E, B,F}); else { if (t < 5.2) up = .07 * std::pow(std::max(0.0, std::sin(t * 4.5)), 2); set({0,.42,1,0,le, .38,.25,-.38,.05, A,E, B,F}); }
+            if (t > 5.1 && t < 5.5) up = 1.1 * span01(t, 5.1, 5.5) * (1 - span01(t, 5.1, 5.5)); break; }
+        case DRUMS: {
+            if (t < 6.5) { double ph = 6 * t + .55 * t * t, h1 = std::max(0.0, std::sin(ph)), h2 = std::max(0.0, -std::sin(ph)), le = .1 + .04 * std::sin(ph); bool crash = (int)(ph / (2 * PI)) % 4 == 3; rate = 50;
+                at(le, .3, .22, .5 + .12 * h1, A, E); if (crash) at(le, .3, .33, .74 + .1 * h2, B, F); else at(le, .3, .3, .55 + .12 * h2, B, F); sit(le); }
+            else if (t < 6.95) { A = 2.4; E = .2; B = 1.4; F = .3; sit(-.12); }
+            else if (t < 10.45) { double s = std::sin(phase), c = std::cos(phase); rate = 35; if (t > 8.6 && t < 9.1) { double u = span01(t, 8.6, 9.1); up = 2.2 * u * (1 - u); set({0,.4,1,0,.1, 1.2,1.3,-.5,1.2, 2.4,.2, -2.2,-.2}); } else set({0,.44,1,0,.22, .9*s,.35+1.3*std::max(0.0,c), -.9*s,.35+1.3*std::max(0.0,-c), 1.5+.2*S,.1, 1.25-.2*S,.1}); }
+            else if (t < 11.2) set({0,.3,1,0,.7, 1.0,1.7,.4,1.5, .5,.2, .3,.2});
+            else { cheer(); q.v[11] = 2.45; q.v[12] = .1; } break; }
+        case CELLO: {
+            double le = .05 + .05 * std::sin(t * 1.3), d = .17 + .1 * std::sin(t * 2.1); at(le, .3, .34 - .97 * d, .35 + .03 * d, A, E); at(le, .3, .2, .74 + .05 * std::sin(t * 1.1), B, F);
+            if (t > dur - 1.5) { A = .5; E = .4; le = -.2; } sit(le); break; }                        // looks up: has it stopped?
+        case BASS: {
+            double k = ease((t - .2) / .7); up = .25 * k; hold(0, .3, .16 + .05 * std::sin(t * 6.5), A, E); hold(0, .27, .42 + .07 * std::sin(t * 1.6), B, F);
+            if (t < .2) stand(0); else if (t < .9) set({0,.44,1,0,.1, .9*(1-k)+.1,1.3*(1-k),-.1,.05, .4,.3, .8,.3});
+            else if (t < 6.2) stand(.03 * std::sin(t * 3.2)); else if (t < 7.1) { rate = 35; at(-.1, .44, .3, .85, A, E); at(-.1, .44, .27, .95, B, F); stand(-.1 + .05 * std::sin(t * 30)); }
+            else if (t < 7.6) { double u = span01(t, 7.1, 7.6); up = .25 * (1 - u); rate = 30; set({-1.52*u,.44-.35*u,1-u,0,0, .3,.2,-.2,.2, 2.4,.2, 2.0,.2}); }
+            else if (t < dur - .7) { up = 0; double reach = ease((t - 9) / .5), pluck = std::sin(PI * span01(t, 10, 10.35)); set({-1.52,.09,0,0,0, .1+.15*std::max(0.0,std::sin(t*5)),.1,.02,.05, .2+1.3*reach-.35*pluck,.6*(1-reach)+.5*pluck, .1,.2}); }
+            else up = 0;
+            break; }
+        case PIANO: {
+            if (t < 1.5) { double b = std::sin(PI * span01(t, .3, 1.4)); A = .5 + .4 * b; E = 1.5; B = -.4 - .5 * b; F = -.3; stand(.55 * b); }
+            else if (t < 7.05) { double le = .1 + .07 * std::sin(t * 2.2); at(le, .3, .33 + .05 * std::sin(t * 3), .47 + .06 * std::max(0.0, std::sin(t * 12)), A, E); at(le, .3, .33 - .04 * std::sin(t * 2.3), .47 + .06 * std::max(0.0, -std::sin(t * 12)), B, F); rate = 30; sit(le); }
+            else if (t < 7.85) { double u = span01(t, 7.1, 7.85); up = .62 * u + 3.4 * u * (1 - u); rate = 40; set({0,.44,1,0,-.1, .9,.8,-.8,.6, 2.4+.3*std::sin(t*35),.2, -2.4+.3*std::sin(t*33),-.2}); }
+            else if (t < dur - 1.1) { up = .62; double b = std::sin(PI * span01(t, 9.2, 10.4)); if (t < 8.7) { rate = 40; A = 1 + .1 * std::sin(t * 40); E = 1.8; B = .8 + .1 * std::sin(t * 37); F = 1.9; stand(.12 + .03 * std::sin(t * 40)); } else { A = .5 + .4 * b; E = 1.5; B = -.4 - .5 * b; F = -.3; stand(.95 * b); } }
+            else { double u = span01(t, dur - 1.1, dur - .5); up = .62 * (1 - u) + 1.4 * u * (1 - u); set({0,u < 1 ? .4 : .34,1,0,u < 1 ? .1 : .3, .6,.8,-.3,.8, 2.1,.2, -2,-.2}); }
+            break; }
+        case TRUMPET: {
+            double b = blow(t), le = -.03 - .22 * b + .05 * b * std::sin(t * 45); bool looks = (t > 2 && t < 2.8) || (t > 4.2 && t < 4.6); if (looks) le = .06; if (t > 11) le = -.1 + .08 * std::sin(t * 6);
+            hold(le, .27, .345, A, E); hold(le, .35, .33, B, F); rate = 35;
+            if (t > 6.7 && t < 11) { if (t < 7.6) { B = -1.6; F = -.4; stand(-.25); } else { B = -.7; F = 1.4; stand(.05); } A = .45; E = .5; } else if (looks) { A = .75; E = 1.25; B = .8; F = 1.1; stand(.12); }
+            else { if (t > 11) up = .03 * std::fabs(std::sin(t * 6)); stand(le); } break; }
+        default: {
+            double w = bellows(t), le = .06 * std::sin(t * 3.2); if (t > 5.4 && t < 7) le = -.05 + .03 * std::sin(t * 50); hold(le, w, .15, A, E); hold(-le, w, .15, B, F); B = -B; F = -F; rate = 40;
+            if (t > 7.05 && t < 8.9) { double u = span01(t, 7.05, 8.9); up = 5.6 * u * (1 - u); turn = -2 * PI * ease(u); set({0,.44,1,0,0, .4+.2*std::sin(t*20),.6,-.4-.2*std::sin(t*20),.6, A,E, B,F}); }
+            else if (t >= 8.9 && t < 9.25) set({0,.27,1,0,.2, 1.15,1.95,.95,1.85, A,E, B,F});
+            else set({0,.44,1,0,t > 9.25 ? .12*std::sin(t*4)*ease((dur-t)/2) : le, .2+.1*std::sin(t*3.2),.1,-.2+.1*std::sin(t*3.2),.1, A,E, B,F}); } }
     }
     void storyPose(Pose& q, double& rate, double& up, double& turn) const {
         double a = act, S = std::sin(t * 13), a1, e1;
@@ -1180,6 +1267,7 @@ struct Sim {
             else if (t < dur - .8) { rate = 20; double a1, e1, a2, e2, z = std::sin(t * 13); aim(-.24 - .03 * z, -.25 + .05 * z, a1, e1); aim(-.22 + .03 * z, -.27 - .05 * z, a2, e2); up = .035 * std::fabs(std::sin(t * 6.5)); set({0,.44,1,0,.24, .2,.22,-.12,.2, a1,e1, a2,e2}); }      // rubs his behind
             else set({0,.44,1,0,.05*std::sin(t*26), .14,.05,-.14,.05, .3,.3,-.3,.3});
             break;
+        case MUSIC: tunePose(q, rate, up, turn); break;
         case STUMBLE: rate = 25; set({.75*t/.45,.44,0,0,.1, .7,.5,-.6,.3, 2+std::sin(t*25),.2,-2+std::sin(t*23),.2}); break;
         }
         double f = 1 - std::exp(-rate * dt);
@@ -1251,6 +1339,104 @@ struct Sim {
         return o;
     }
 
+    template <class A_, class O_> void tuneProps(const Figure& o, double s, A_ add, O_ oval) const {
+        const uint32_t WHITE = 0xFCFCFA, DARK = 0x4A5058, INK = 0x24272C, WOOD = 0xB5652B, WOOD2 = 0x7E3F18, GOLD = 0xF0B429, GOLD2 = 0xB97F12, STEEL = 0x8C95A1, HAIR = 0xE9DFC8, WATER = 0x5FB4EE;
+        Pt hand{o.lines[6].x1, o.lines[6].y1}, hand2{o.lines[8].x1, o.lines[8].y1}, hip{o.lines[4].x0, o.lines[4].y0}, neck{o.lines[4].x1, o.lines[4].y1};
+        double l = std::max(1e-6, std::hypot(neck.x - hip.x, neck.y - hip.y)), dx = (neck.x - hip.x) / l, dy = (neck.y - hip.y) / l;
+        auto P = [&](double u, double up) { return Pt{stage + dirS * u * H - x, -up * H}; };                                  // stays where it is
+        auto M = [&](double a, double u) { return Pt{hip.x + (-dy * a * face + dx * u) * H, hip.y + (dx * a * face + dy * u) * H}; };           // follows his body
+        auto line = [&](std::vector<Pt> p, uint32_t c, double w, bool front = true, bool halo = true, double a = 1) { add(Prop::LINE, std::move(p), c, w, front, halo, a); };
+        auto area = [&](std::vector<Pt> p, uint32_t c, bool front = true, bool halo = true, double a = 1) { add(Prop::AREA, std::move(p), c, 0, front, halo, a); };
+        auto blob = [&](auto& Q, double a, double u, double ra, double ru, uint32_t c, bool front = true, bool halo = true) { std::vector<Pt> p; for (int i = 0; i < 20; i++) { double b = 2 * PI * i / 20; p.push_back(Q(a + ra * std::cos(b), u + ru * std::sin(b))); } area(p, c, front, halo); };
+        auto box = [&](double x0, double x1, double y0, double y1, uint32_t c, bool front = false, bool halo = true) { area({P(x0, y0), P(x0, y1), P(x1, y1), P(x1, y0)}, c, front, halo); };
+        auto burst = [&](Pt c, double q, double z = 1) { if (q <= 0 || q >= 1) return; for (int i = 0; i < 7; i++) { double b = 2 * PI * i / 7 + .3, r0 = (.07 + .13 * q) * z * H, r1 = (.12 + .2 * q) * z * H; line({{c.x + r0 * std::cos(b), c.y + r0 * std::sin(b)}, {c.x + r1 * std::cos(b), c.y + r1 * std::sin(b)}}, 0xF5B414, .025, true, true, 1 - q); } };
+        auto smoke = [&](Pt c, double from, double to, int n, uint32_t col, double size) { for (int i = 0; i < n; i++) { double u = std::fmod(t * .55 + (double)i / n, 1), b = t - u / .55; if (b < from || b > to) continue; oval({c.x + (.1 * std::sin(i * 2.4) + .05 * std::sin(u * 7 + i)) * H, c.y - .75 * u * H}, size * (.5 + u), size * (.5 + u), col, true, false, .7 * std::sin(PI * std::min(1.0, u + .12))); } };
+        // the fiddles are all built the same way: along the neck (a), across it (c)
+        auto fiddle = [&](auto Q, double z, double neckL, bool front) {
+            line({Q(.3 * z, 0), Q(neckL, 0)}, INK, std::max(.028, .075 * z), front); oval(Q(neckL, 0), .02 + .035 * z, .02 + .035 * z, WOOD2, front);
+            blob(Q, .15 * z, 0, .19 * z, .2 * z, WOOD2, front); blob(Q, .44 * z, 0, .15 * z, .155 * z, WOOD2, front); blob(Q, .15 * z, 0, .16 * z, .17 * z, WOOD, front, false); blob(Q, .44 * z, 0, .12 * z, .125 * z, WOOD, front, false); blob(Q, .3 * z, 0, .12 * z, .1 * z, WOOD, front, false);
+            line({Q(.36 * z, 0), Q(neckL, 0)}, INK, std::max(.02, .05 * z), front, false); if (z > .4) for (int e : {-1, 1}) { line({Q(.2 * z, .075 * e * z), Q(.35 * z, .06 * e * z)}, INK, .02 * z, front, false); line({Q(.08 * z, .014 * e), Q(neckL, .008 * e)}, 0xE6E9ED, .007, front, false); }
+            line({Q(.2 * z, -.05 * z), Q(.2 * z, .05 * z)}, HAIR, .03 * z, front, false); };
+        auto bow = [&](Pt a, Pt b) { double x1 = b.x - a.x, y1 = b.y - a.y, m = std::max(1e-6, std::hypot(x1, y1)); Pt n{-y1 / m * .022 * H, x1 / m * .022 * H}; line({a, b}, WOOD2, .024); line({{a.x + n.x, a.y + n.y}, {b.x + n.x, b.y + n.y}}, HAIR, .012, true, false); };
+        auto toward = [&](Pt a, Pt b, double len) { double m = std::max(1e-6, std::hypot(b.x - a.x, b.y - a.y)); return Pt{a.x + (b.x - a.x) / m * len * s * H, a.y + (b.y - a.y) / m * len * s * H}; };
+        switch (var) {
+        case VIOLIN: {
+            auto Q = [&](double a, double c) { a *= s; c *= s; return M(.1 + .985 * a + .17 * c, .345 - .17 * a + .985 * c); }; fiddle(Q, .41, .38, true);
+            if (t < 7) { Pt c = M(.24, .36); bow(hand, toward(hand, c, .52)); }
+            else {
+                double u = span01(t, 7, 8.5), r = PI / 2 * (1 - u) * 7 * (u < 1), top = .15 + (capOn() ? .13 : 0), w = u < 1 ? 0 : .13 * std::exp(-2 * (t - 8.5)) * std::sin((t - 8.5) * 13); Pt from = P(.3, .75), to{o.hx, o.hy - top * H}, c{from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u - 4 * 1.05 * u * (1 - u) * H};
+                double ca = std::cos(r + w) * .26 * s * H, sa = std::sin(r + w) * .26 * s * H; bow({c.x - ca, c.y - sa}, {c.x + ca, c.y + sa}); burst(M(.25, .36), (t - 7) / .4);
+                std::vector<Pt> p; double k = std::exp(-1.5 * (t - 7)); for (int i = 0; i <= 14; i++) { double q = i / 14.; p.push_back(M(.36 + .1 * q + .035 * std::sin(q * 14 + t * 20 * k) * q, .3 + .28 * q * (.6 + .4 * std::cos(t * 25) * k))); } line(p, STEEL, .012, true, true, s); }
+            break; }
+        case GUITAR: {
+            double burnt = ease((t - 9.7) / .3); uint32_t C = burnt > .5 ? 0x3A3D42 : 0xE0402F, C2 = burnt > .5 ? 0x24272C : 0x9E2318; const double ca = .927, sa = .375;
+            auto Q = [&](double a, double c) { a *= s; c *= s; return M(.03 + ca * a - sa * c, .035 + sa * a + ca * c); };
+            line({Q(.1, 0), Q(.46, 0)}, 0x6B3A1E, .04); area({Q(.44, -.03), Q(.45, .035), Q(.55, .05), Q(.55, -.01)}, C2);
+            for (int k = 0; k < 2; k++) { double g = k ? -.018 : 0; blob(Q, -.03, 0, .12 + g, .125 + g, k ? C : C2, true, !k); blob(Q, .09, .065, .085 + g, .05 + g, k ? C : C2, true, !k); blob(Q, .09, -.065, .075 + g, .05 + g, k ? C : C2, true, !k); }
+            line({Q(-.07, 0), Q(.45, 0)}, 0xE6E9ED, .012, true, false); line({Q(.02, -.04), Q(.02, .04)}, INK, .022, true, false); line({Q(-.07, -.035), Q(-.07, .035)}, STEEL, .02, true, false);
+            if (t > 5.4 && t < 7) for (int i = 0; i < 6; i++) { double u = std::fmod(t * 3 + i / 6., 1); Pt c{-face * (.1 + .4 * u) * H, -(.02 + .5 * u * (1 - u) * (1 + i % 3)) * H}; line({c, {c.x - face * .05 * H, c.y - .02 * H}}, 0xF5B414, .02, true, true, 1 - u); }
+            Pt b = Q(0, .06); smoke(b, 7.2, dur - 1.2, t > 8.6 ? 7 : 5, 0x9AA2AD, t > 8.6 ? .085 : .06);
+            double f = ease((t - 8.4) / .4) * ease((9.9 - t) / .2); if (f > .02) for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) { double h = (.16 + .05 * std::sin(t * 19 + i * 2)) * f * (k ? .55 : 1), w = (k ? .022 : .042) * f; Pt c = Q(-.1 + .1 * i, .08); area({{c.x - w * H, c.y}, {c.x - w * .8 * H, c.y - h * .45 * H}, {c.x + .015 * H * std::sin(t * 15 + i), c.y - h * H}, {c.x + w * .8 * H, c.y - h * .45 * H}, {c.x + w * H, c.y}}, k ? 0xFFD23F : 0xF28C28, true, !k); }
+            burst(b, (t - 9.7) / .4, 1.3); break; }
+        case DRUMS: {
+            double ph = 6 * t + .55 * t * t, hit = t < 6.5 ? std::max(0.0, std::sin(ph)) : 0; auto D = [&](double cx, double cy, double w, double h, uint32_t c) { box(cx - w * s, cx + w * s, cy - h * s, cy + h * s, c); for (int e : {-1, 1}) line({P(cx - w * s, cy + e * h * s), P(cx + w * s, cy + e * h * s)}, 0xE6E9ED, .025, false, false); };
+            box(-.13 * s, .13 * s, .2, .25, INK); line({P(0, .2), P(-.1 * s, 0)}, STEEL, .025, false); line({P(0, .2), P(.1 * s, 0)}, STEEL, .025, false);
+            line({P(.8, .02), P(.8, .02 + .84 * s)}, STEEL, .022, false); line({P(.7, 0), P(.8, .12), P(.9, 0)}, STEEL, .022, false);
+            line({P(.36, .36), P(.28, 0)}, STEEL, .02, false); line({P(.36, .36), P(.44, 0)}, STEEL, .02, false); D(.36, .4, .12, .045, 0x3E8EDE); D(.62, .5, .11, .07, 0x3E8EDE);
+            double r = (.21 + .008 * hit) * s; oval(P(.62, .21), r, r, 0x2F6DB5); oval(P(.62, .21), r - .025, r - .025, WHITE, false, false); oval(P(.62, .21), .05 * s, .05 * s, 0x3E8EDE, false, false);
+            if (t < 6.5) { double w = (int)(ph / (2 * PI)) % 4 == 0 || (int)(ph / (2 * PI)) % 4 == 3 ? .035 * std::sin(t * 38) : 0; line({P(.8 - .18 * s, .88 - w), P(.8 + .18 * s, .88 + w)}, GOLD2, .04, false); line({P(.8 - .17 * s, .885 - w), P(.8 + .17 * s, .885 + w)}, GOLD, .022, false, false);
+                for (int i = 0; i < 2; i++) { Pt h = i ? hand2 : hand; bool crash = i && (int)(ph / (2 * PI)) % 4 == 3; double k = std::max(0.0, i ? -std::sin(ph) : std::sin(ph)); Pt e = crash ? P(.7, .9 + .1 * k) : i ? P(.56, .58 + .14 * k) : P(.4, .455 + .16 * k); line({h, toward(h, e, .24)}, 0xD9A766, .025); if (k < .25 && std::cos(ph) * (i ? -1 : 1) < 0) burst(e, .35, .5); }
+            } else { Pt c = cymbal(t); double flat = t < 10.4 ? 1 : std::max(.14, std::fabs(std::cos((t - 10.4) * 14)) * (1 - span01(t, 10.4, 11))), up = ease((t - 11.05) / .3), spin = c.x * 6; Pt m = P(c.x, .02 + (c.y - .02) * flat); double top = std::min(hand.y, hand2.y) - .02 * H; m.x += ((hand.x + hand2.x) / 2 - m.x) * up; m.y += (top - m.y) * up; double ry = .16 * flat;
+                burst(P(.8, .9), (t - 6.5) / .4); oval(m, .17 * s, (ry + .012) * s, GOLD2, true); oval(m, .15 * s, ry * .88 * s, GOLD, true, false); oval(m, .05 * s, .05 * std::max(.3, flat) * s, GOLD2, true, false); if (flat > .9 && t > 6.5) for (int i = 0; i < 3; i++) { double b = spin * dirS + i * 2 * PI / 3; line({{m.x + .07 * H * std::cos(b), m.y + .07 * H * std::sin(b)}, {m.x + .125 * H * std::cos(b), m.y + .125 * H * std::sin(b)}}, GOLD2, .014, true, false); } }
+            break; }
+        case CELLO: {
+            box(-.15 * s, .13 * s, .21, .25, WOOD2); for (double e : {-.12, .1}) line({P(e * s, .21), P(e * s, 0)}, WOOD2, .03, false); line({P(-.14 * s, .25), P(-.17 * s, .62 * s)}, WOOD2, .03, false);
+            auto Q = [&](double a, double c) { a *= s; c *= s; return P(.41 - .26 * a - .965 * c, .08 + .965 * a - .26 * c); }; line({P(.43, 0), Q(.05, 0)}, STEEL, .02); fiddle(Q, .8, .9, true); { Pt c = P(.34, .35); bow(hand, toward(hand, c, .55)); }
+            double k = ease((t - 4) / 1.1) * ease((dur - 1 - t) / .9), wet = ease((t - 5.5) / 3) * ease((dur - t) / 1); const double X[6] = {-.24, -.1, .08, .25, .0, .14}, U[6] = {0, .09, .1, .01, -.02, -.01}, R[6] = {.12, .15, .16, .12, .15, .14};
+            if (k > .02) { for (int p = 0; p < 2; p++) for (int i = 0; i < 6; i++) oval(P(.03 + X[i] * k, 1.5 + .03 * std::sin(t * 1.6) + U[i] * k), (R[i] - (p ? .02 : 0)) * k, (R[i] * .85 - (p ? .02 : 0)) * k, p ? 0x9AA5B5 : 0x6E7A8C, true, !p);
+                for (int i = 0; i < 14; i++) { double q = std::fmod(t * 1.7 + i * .5698, 1), b = t - q / 1.7, x0 = -.25 + .56 * std::fmod(i * .7549, 1), yy = 1.4 - 1.4 * q; if (b < 5.2 || b > dur - 2) continue; if (std::fabs(x0) < .13 && yy < .84) continue; line({P(x0, yy), P(x0 - .01, yy - .07)}, WATER, .017, true, false); } }
+            if (wet > .02) oval(P(.02, .012), .42 * wet, .028 * wet, WATER, false, false, .75);
+            double g = ease((t - 7.5) / 3) * ease((dur - t) / .4); if (g > .02) { Pt b = P(-.42, 0), c = P(-.42 + .02 * std::sin(t * 2), .3 * g); line({b, c}, 0x4CA64C, .024); area({P(-.42, .08 * g), P(-.34, .15 * g), P(-.42, .13 * g)}, 0x4CA64C); double z = ease((t - 9.3) / 1.2) * ease((dur - t) / .4); for (int i = 0; i < 6 && z > .02; i++) { double a = 2 * PI * i / 6; oval({c.x + .05 * z * H * std::cos(a), c.y + .05 * z * H * std::sin(a)}, .034 * z, .034 * z, 0xF06C9B, true); } oval(c, .028, .028, 0xFFD23F, true, false); }
+            break; }
+        case BASS: {
+            box(-.15 * s, .15 * s, .2, .25, 0x9C6B3F); for (int e : {-1, 1}) line({P(e * .1 * s, .2), P(e * .13 * s, 0)}, 0x9C6B3F, .035, false);
+            double f = std::pow(span01(t, 6.95, 7.65), 2), th = .09 + (t > 5.9 && t < 6.95 ? .05 * std::sin((t - 5.9) * 9) * (t - 5.9) : 0) + 1.58 * f + (t > 7.65 ? .05 * std::exp(-6 * (t - 7.65)) * std::sin((t - 7.65) * 25) : 0), base = .03 + .25 * f, al = s;
+            auto Q = [&](double a, double c) { a *= al; c *= al; return P(.37 - a * std::sin(th) - c * std::cos(th), base + a * std::cos(th) - c * std::sin(th)); }; line({Q(-.05, 0), Q(.05, 0)}, STEEL, .025); fiddle(Q, 1.18, 1.5, true);
+            if (t > 7.6 && t < 8.5) for (int i = 0; i < 6; i++) { double q = (t - 7.6) / .9; oval(P(-.35 + (i - 2.5) * (.25 + .2 * q), .06 + .15 * q), .05 + .06 * q, .05 + .06 * q, 0xC9CED6, true, false, .8 * (1 - q)); }
+            if (t > 9 && t < dur - .6) { auto& l1 = o.lines[5]; auto& l2 = o.lines[6]; line({{l1.x1, l1.y1}, {l2.x1, l2.y1}}, FIG, .055); (void)l2; }                                   // the hand comes up in front
+            burst(hand, (t - 10.25) / .35, .7); break; }
+        case PIANO: {
+            box(-.17 * s, .17 * s, .21, .26, INK); for (int e : {-1, 1}) line({P(e * .13 * s, .21), P(e * .13 * s, 0)}, INK, .035, false);
+            auto X = [&](double u) { return .8 + (u - .8) * s; }; for (double e : {.45, .85, 1.22}) line({P(X(e), .4), P(X(e), .02)}, INK, .05, false); box(X(.38), X(1.32), .4, .58, INK); box(X(.3), X(.4), .4, .47, INK); box(X(.29), X(.39), .47, .495, WHITE, false, false); line({P(X(.4), .6), P(X(1.33), .6)}, DARK, .012, false, false);
+            line({P(X(.75), .4), P(X(.72), .1), P(X(.66), .06)}, GOLD, .015, false, false);
+            double op = .62 * s * (1 - std::pow(span01(t, 6.92, 7.05), 2)), j = t > 7.05 && t < 7.3 ? .05 * std::exp(-9 * (t - 7.05)) * std::fabs(std::sin((t - 7.05) * 30)) : 0; op += j;
+            Pt h = P(X(1.32), .6), e = P(X(1.32) - .92 * s * std::cos(op), .6 + .92 * s * std::sin(op)); if (op > .1 && t < 6.93) line({P(X(.72), .6), P(X(1.32) - .62 * std::cos(op), .6 + .62 * std::sin(op))}, 0xA9713E, .02, false); line({h, e}, INK, .045, false);
+            if (t > 7.02 && t < 7.8) { double q = (t - 7.02) / .78; for (int i = 0; i < 5; i++) oval(P(.42 + i * .22 + .1 * (i - 2) * q, .64 + .15 * q), .04 + .05 * q, .04 + .05 * q, 0xC9CED6, true, false, .8 * (1 - q)); burst(P(.4, .66), (t - 7.02) / .4, 1.3); }
+            break; }
+        case TRUMPET: {
+            double b = blow(t), out = t > 6.7 && t < 11 ? 1 : 0; auto Q = [&](double a, double c) { a *= s; c *= s; if (!out) return M(.11 + a, .365 + c); Pt h = hand; return Pt{h.x + (.8 * (a - .15) + .3 * c) * face * H, h.y - (-.25 * (a - .15) + .9 * c) * H}; };
+            for (int k = 0; k < 2; k++) { uint32_t c = k ? GOLD : GOLD2; double w = k ? .022 : .04; line({Q(.01, 0), Q(.42, 0)}, c, w, true, !k); line({Q(.12, 0), Q(.1, -.045), Q(.13, -.085), Q(.29, -.085), Q(.32, -.045), Q(.3, 0)}, c, w * .8, true, !k); double z = k ? 0 : .012; double fat = 1 + .5 * ease((t - 5.4) / 1.2) * ease((6.8 - t) / .1); area({Q(.36, .014 + z), Q(.46, .03 + z), Q(.54 + z, (.085 + z) * fat), Q(.54 + z, -(.085 + z) * fat), Q(.46, -.03 - z), Q(.36, -.014 - z)}, c, true, !k); }
+            for (int i = 0; i < 3; i++) line({Q(.17 + .045 * i, 0), Q(.17 + .045 * i, .045 + (t > 11 && std::sin(t * 9 + i * 2) > 0 ? -.015 : 0))}, GOLD2, .018, true, false);
+            if (b > .05) { Pt c = M(.085, .37); oval(c, .05 + .04 * b, .045 + .035 * b, FIG, true); oval(c, .02 + .04 * b, .015 + .035 * b, WHITE, true, false); for (int i = 0; i < 3 && b > .5; i++) { double q = std::fmod(t * 1.6 + i / 3., 1); oval({o.hx - face * (.12 + .15 * q) * H, o.hy - (.06 + .16 * q * (1 - q) * 4 - .1 * i) * H}, .018, .024, WATER, true, true, 1 - q); } }
+            double g = span01(t, 5.4, 6.7); if (g > 0 && g < 1) { double a = .12 + .36 * g, z = .05 + .035 * g; oval(Q(a, 0), z + .01, z + .01, GOLD2, true); oval(Q(a, 0), z - .008, z - .008, GOLD, true, false); }                                       // something is on its way
+            burst(M(.68, .37), (t - 6.7) / .4, 1.3);
+            if (t > 6.7) { double u = span01(t, 6.7, 7.7), z = (.35 + .55 * ease(u * 2)) * (t > dur - .3 ? s : 1), cx = .72 + .68 * u, cy = .8 * (1 - u) + 1.9 * u * (1 - u), k = 0; bool dance = t > 11.2; if (dance) { cy = .07 * std::fabs(std::sin(t * 6)); cx += .08 * std::sin(t * 3); } double dir = dance ? (std::sin(t * 3) > 0 ? 1 : -1) : u < 1 ? 1 : -1; k = u < 1 || dance ? 1 : std::sin(t * 3) > .6 ? -.6 : 0;
+                auto L = beast(HEN, t * 16, u < 1 || dance ? .8 : 0, k, t); for (int p = 0; p < 2; p++) for (auto& q : L) if (q.oval) oval(P(cx + dir * q.p[0].x * z, cy + q.p[0].y * z), q.p[1].x * z, q.p[1].y * z, q.c, true, !p); else { std::vector<Pt> r; for (auto& e : q.p) r.push_back(P(cx + dir * e.x * z, cy + e.y * z)); line(r, q.c, q.w * z, true, !p); }
+                for (int i = 0; i < 6 && t < 8.8; i++) { double q = (t - 6.7) / 2.1; Pt c = P(.85 + .1 * i + .06 * std::sin(q * 9 + i), 1.25 + .1 * std::sin(i * 2.) - 1.1 * q); line({c, {c.x + .05 * H, c.y - .02 * H * std::sin(t * 6 + i)}}, 0xC97A3C, .03, true, true, 1 - q); } }
+            break; }
+        default: {
+            const uint32_t R = 0xD8432F, R2 = 0x8E2417; double w = std::max(.05, (std::fabs((hand.x - hip.x) * -dy + (hand.y - hip.y) * dx) + std::fabs((hand2.x - hip.x) * -dy + (hand2.y - hip.y) * dx)) / 2 / H), u = .15, h = .13 * s; int n = 9;
+            std::vector<Pt> z; for (int i = 0; i <= n; i++) z.push_back(M(-w + 2 * w * i / n, u + (i % 2 ? h : h * .8))); for (int i = n; i >= 0; i--) z.push_back(M(-w + 2 * w * i / n, u - (i % 2 ? h : h * .8))); area(z, R2);
+            for (int i = 0; i < n; i++) { double a = -w + 2 * w * (i + .15) / n, b = -w + 2 * w * (i + .85) / n; area({M(a, u + h * .78), M(b, u + h * .78), M(b, u - h * .78), M(a, u - h * .78)}, i % 2 ? 0xF4E3C8 : R, true, false); }
+            for (int e : {-1, 1}) { double a = e * w, b = e * (w + .06 * s); area({M(a, u + h * 1.15), M(b, u + h * 1.15), M(b, u - h * 1.15), M(a, u - h * 1.15)}, INK); for (int i = 0; i < 4; i++) oval(M(e * (w + .03 * s), u + h * (.8 - .53 * i)), .012, .012, WHITE, true, false); }
+            if (t > 7.05 && t < 7.7) { double q = (t - 7.05) / .65; for (int i = 0; i < 6; i++) oval(P((i - 2.5) * (.1 + .14 * q), .05 + .1 * q), .05 + .05 * q, .05 + .05 * q, 0xC9CED6, true, false, .8 * (1 - q)); }
+            if (t > 9.2 && t < dur - 1) for (int i = 0; i < 3; i++) { double a = t * 4 + i * 2 * PI / 3, r = .2; Pt c{o.hx + r * H * std::cos(a), o.hy - ((capOn() ? .4 : .21) + .045 * std::sin(a)) * H}; for (int k = 0; k < 2; k++) { double b = k * PI / 2 + t; line({{c.x - .035 * H * std::cos(b), c.y - .035 * H * std::sin(b)}, {c.x + .035 * H * std::cos(b), c.y + .035 * H * std::sin(b)}}, 0xF5B414, .02); } } }
+        }
+        // the notes rise from where they were played
+        static const Pt AT[TUNES] = {{.42,.95}, {.45,.8}, {0,0}, {.55,.75}, {.5,1.25}, {.55,.75}, {.8,.95}, {.3,.85}};
+        for (int i = 0; i < 3; i++) { double u = std::fmod(t * .42 + i / 3., 1), b = t - u / .42; if (!tuneOn(b)) continue; bool last = var == BASS && b > 9; Pt c = P((last ? -.5 : slideAt(b) + AT[var].x) + .4 * u + .07 * std::sin(u * 9 + i * 2), (last ? .55 : AT[var].y) + .8 * u); double a = std::min(1.0, 1.6 * std::sin(PI * u));
+            Pt top{c.x + .045 * H, c.y - .17 * H}; line({{c.x + .045 * H, c.y}, top, {top.x + .07 * H, top.y + .05 * H}}, FIG, .025, true, true, a); if (i % 2) line({{top.x, top.y + .045 * H}, {top.x + .07 * H, top.y + .095 * H}}, FIG, .022, true, true, a); oval(c, .05, .038, FIG, true, true, a); }
+    }
     // the things that belong to the later stories
     template <class P_, class A_, class O_> void storyProps(const Figure& o, double u, double up, double dir, double size, P_ P, A_ add, O_ oval) const {
         const uint32_t DARK = 0x4A5058, WATER = 0x5FB4EE; double a = act, home = homeT(); Pt hand{o.lines[6].x1, o.lines[6].y1};
@@ -1335,6 +1521,7 @@ struct Sim {
             for (int i = 0; i < 6; i++) { double u = std::fmod(t * 1.6 + i / 6., 1); if (t > 1.2 && dur - t > 1.4 && lift < .05 && pace > .3) oval(G(-.25 - .55 * u, .03 + .22 * u * (1 - u) * (1 + i % 3)), .035 * (1 - .5 * u), .035 * (1 - .5 * u), 0xCFE4F7, false, true, 1 - u); }
             for (int i = 0; i < 9; i++) { double u = std::fmod(t * .22 + i * .37, 1); oval({(-1.2 + .3 * i + .08 * std::sin(t * 2 + i)) * H, (-1.6 + 1.55 * u) * H}, .018, .018, 0x9CC3E6, false, true, .9 * std::sin(PI * u)); } };
         switch (st) {
+        case MUSIC: tuneProps(o, s, add, oval); break;
         case SHOCK: {
             const uint32_t EDGE = 0xE08A00, BOLT = 0xFFD23F, CORE = 0xFFFBE0, SKIN = 0x26324E; Pt hip{o.lines[4].x0, o.lines[4].y0}, bum{hip.x - F * .06 * H, hip.y};
             for (int i = -3; i <= 3 && hair() > .02; i++) { double a = i * .34, l = (.12 + .035 * (i & 1)) * hair(), z = t < LANDS ? .012 * std::sin(t * 60 + i * 2) : 0; Pt h{o.hx, o.hy}; add(Prop::LINE, {from(h, .115 * std::sin(a), .115 * std::cos(a)), from(h, (.115 + l) * std::sin(a) + z, (.115 + l) * std::cos(a))}, FIG, .03); }
