@@ -1,4 +1,4 @@
 // The only place the version is set. Running copies read this file from GitHub to see whether there is a newer one,
 // so push it together with a freshly built Strekmann.exe.
-#define VER_TEXT "1.31"
-#define VER_NUM 1,31,0,0
+#define VER_TEXT "1.32"
+#define VER_NUM 1,32,0,0

@@ -1360,6 +1360,24 @@ struct Sim {
         return o;
     }
 
+    // lies down (k from 0 to 1): belly on the ground, paws out in front, the head on top of them and the eyes shut
+    static void lieDown(int b, std::vector<Shape>& L, double k, double T) {
+        if (k <= 0) return; const bool hen = b == HEN; const int neck = b == DOG ? 6 : hen ? 5 : -1, head = b == PIG ? 6 : b == DOG ? 7 : hen ? 6 : 9, eye = b == PIG || b == CAT ? 12 : 11, tail = b == PIG ? 5 : b == DOG || b == CAT ? 4 : -1;
+        const double belly = b == PIG ? .1 : b == DOG ? .19 : hen ? .095 : .15, down = b == PIG ? .215 : b == DOG ? .355 : hen ? .2 : .3, fwd = b == PIG ? .05 : hen ? -.05 : .07, paw = b == PIG ? .36 : b == DOG ? .5 : .42, air = .008 * std::sin(T * 2.4 + b);
+        for (int i = 0; i < (int)L.size(); i++) { auto& q = L[i];
+            if (hen ? i < 2 : i < 4) { if (hen) { for (auto& e : q.p) e.y *= 1 - .8 * k; continue; } bool front = i > 1; Pt a{front ? .1 : -.14, .05}, c{front ? paw - .05 * (i & 1) : -.02 + .05 * i, .03}; q.p[0].x += (a.x - q.p[0].x) * k; q.p[0].y += (a.y - q.p[0].y) * k; q.p[1].x += (c.x - q.p[1].x) * k; q.p[1].y += (c.y - q.p[1].y) * k; continue; }
+            bool up = i >= head && !(hen && i == 12);
+            for (size_t j = 0; j < (q.oval ? 1 : q.p.size()); j++) { auto& e = q.p[j]; if (up || (i == neck && j == 1)) { e.y -= (down - air) * k; e.x += fwd * k; } else { e.y -= (belly - air) * k; if (i == tail) e.y += (std::max(.03, .45 * e.y) - e.y) * k; } }
+            if (i == eye && k > .5) { Pt c = q.p[0]; q = {false, {{c.x - .022, c.y + .004}, {c.x, c.y - .008}, {c.x + .022, c.y + .004}}, q.c, .014}; }
+        }
+    }
+    // the pig gets up on its hind legs and throws with its front leg
+    double rearing() const { return .62 * ease((t - 11.25) / .35) * ease((12.95 - t) / .45); }
+    static Pt reared(Pt e, double r) { return {-.12 + (e.x + .12) * std::cos(r) - e.y * std::sin(r), (e.x + .12) * std::sin(r) + e.y * std::cos(r)}; }
+    static constexpr Pt PIGARM{.12, .25};
+    Pt pigPaw(double a) const {              // from the pig's middle, forwards and up
+        double w = kf(a, {{11.35,.1},{11.5,.1},{11.88,2.35},{11.93,2.35},{12.1,-.35},{12.5,-.35},{12.8,-.9}}), l = .25; Pt s = reared(PIGARM, rearing()); return {s.x + l * std::cos(w), s.y + l * std::sin(w)};
+    }
     template <class A_, class O_> void tuneProps(const Figure& o, double s, A_ add, O_ oval) const {
         const uint32_t WHITE = 0xFCFCFA, DARK = 0x4A5058, INK = 0x24272C, WOOD = 0xB5652B, WOOD2 = 0x7E3F18, GOLD = 0xF0B429, GOLD2 = 0xB97F12, STEEL = 0x8C95A1, HAIR = 0xE9DFC8, WATER = 0x5FB4EE;
         Pt hand{o.lines[6].x1, o.lines[6].y1}, hand2{o.lines[8].x1, o.lines[8].y1}, hip{o.lines[4].x0, o.lines[4].y0}, neck{o.lines[4].x1, o.lines[4].y1};
@@ -1448,17 +1466,19 @@ struct Sim {
         case CONCERT: {
             static const int WHO[4] = {HEN, CAT, DOG, PIG}; static const double AT0[4] = {.02, .44, .9, 1.38}, Z[4] = {.85, .8, .8, .85};
             for (int i = 0; i < 4; i++) {                       // the audience
-                double k = ease((t - 1.1 - .45 * i) / .35) * ease((dur - .1 * i - t) / .3); if (k < .03) continue; double nap = dozing(i), h = petUp(i), z = Z[i] * k, sq = 1 - .3 * nap + .03 * nap * std::sin(t * 2.5 + i), cx = AT0[i] + (nap > 0 || t < 2.5 || t > CLASH ? 0 : .03 * std::sin(t * 1.5)); bool wild = t > CLASH && t < CLASH + .9;
-                auto L = beast(WHO[i], t * 26, wild ? 1 : 0, WHO[i] == HEN && wild ? 1 : 0, t);
-                for (int p = 0; p < 2; p++) for (auto& q : L) if (q.oval) oval(P(cx - q.p[0].x * z, h + q.p[0].y * z * sq), q.p[1].x * z, q.p[1].y * z * (.5 + .5 * sq), q.c, true, !p); else { std::vector<Pt> r; for (auto& e : q.p) r.push_back(P(cx - e.x * z, h + e.y * z * sq)); line(r, q.c, q.w * z, true, !p); }
-                if (nap > .9) for (int j = 0; j < 2; j++) { double u = std::fmod(t * .45 + j * .5 + i * .23, 1), d = .045 + .05 * u, a = std::sin(PI * u); Pt c = P(cx - .12 + .12 * u, .5 + .5 * u); line({{c.x, c.y}, {c.x + d * H, c.y}, {c.x, c.y + d * H}, {c.x + d * H, c.y + d * H}}, FIG, .022, true, true, a); }
+                double k = ease((t - 1.1 - .45 * i) / .35) * ease((dur - .1 * i - t) / .3); if (k < .03) continue; double nap = dozing(i), h = petUp(i), z = Z[i] * k, cx = AT0[i] + (nap > 0 || t < 2.5 || t > CLASH ? 0 : .03 * std::sin(t * 1.5)); bool wild = t > CLASH && t < CLASH + .9;
+                auto L = beast(WHO[i], t * 26, wild ? 1 : 0, WHO[i] == HEN && wild ? 1 : 0, t); lieDown(WHO[i], L, nap, t); double r = i == 3 ? rearing() : 0;
+                if (r > 0) { for (int j = 0; j < (int)L.size(); j++) for (size_t m = 0; m < (L[j].oval ? 1 : L[j].p.size()); m++) if (j > 1 || m == 0) L[j].p[m] = reared(L[j].p[m], r);
+                    double g = ease((t - 11.25) / .2) * ease((12.95 - t) / .2); Pt a = reared(PIGARM, r), c = pigPaw(t), was = L[3].p[1]; c = {was.x + (c.x - was.x) * g, was.y + (c.y - was.y) * g}; L.erase(L.begin() + 3); L.push_back({false, {a, c}, 0xE27F9A, .07}); L.push_back({true, {c, {.036, .036}}, 0xB65873, 0}); }
+                for (int p = 0; p < 2; p++) for (auto& q : L) if (q.oval) oval(P(cx - q.p[0].x * z, h + q.p[0].y * z), q.p[1].x * z, q.p[1].y * z, q.c, true, !p); else { std::vector<Pt> r2; for (auto& e : q.p) r2.push_back(P(cx - e.x * z, h + e.y * z)); line(r2, q.c, q.w * z, true, !p); }
+                if (nap > .9) for (int j = 0; j < 2; j++) { double u = std::fmod(t * .45 + j * .5 + i * .23, 1), d = .045 + .05 * u, a = std::sin(PI * u); Pt c = P(cx - .16 + .12 * u, .34 + .5 * u); line({{c.x, c.y}, {c.x + d * H, c.y}, {c.x, c.y + d * H}, {c.x + d * H, c.y + d * H}}, FIG, .022, true, true, a); }
             }
             double v = s * ease((t - 2.4) / .25) * ease((8.6 - t) / .3); if (v > .03) { auto Q = [&](double a, double c) { a *= v; c *= v; return M(.1 + .985 * a + .17 * c, .345 - .17 * a + .985 * c); }; fiddle(Q, .41, .38, true); if (t < 8.4) bow(hand, toward(hand, M(.24, .36), .52 * v)); }
             double g = ease((t - 9.3) / .25) * ease((11.4 - t) / .3); if (g > .03) for (Pt h : {hand2, hand}) { oval(h, .045 * g, .2 * g, GOLD2, true); oval(h, .028 * g, .18 * g, GOLD, true, false); }
             burst(M(.28, .24), (t - CLASH) / .5, 2.4); if (t > CLASH + .12) burst(M(.28, .24), (t - CLASH - .12) / .5, 3.2);
             auto tomato = [&](Pt c, double r) { oval(c, r, r * .9, 0xDE3B2B, true); for (int e : {-1, 0, 1}) line({{c.x, c.y - r * .7 * H}, {c.x + e * r * .6 * H, c.y - (e ? .85 : 1.35) * r * H}}, 0x4CA64C, .02, true, false); };
-            Pt from = P(AT0[3] - .2, .35), face0{o.hx + face * .05 * H, o.hy};
-            if (t > 11.5 && t < THROWN) tomato({from.x, from.y - .12 * H * ease((t - 11.5) / .3)}, .06 * ease((t - 11.5) / .15)); else if (t >= THROWN && t < SPLASH) { double u = span01(t, THROWN, SPLASH); tomato({from.x + (face0.x - from.x) * u, from.y - .12 * H + (face0.y - from.y + .12 * H) * u - 2.6 * u * (1 - u) * H}, .06); }
+            auto held = [&](double a) { Pt c = pigPaw(a); return P(AT0[3] - (c.x + .03) * Z[3], (c.y + .04) * Z[3]); }; Pt from = held(THROWN), face0{o.hx + face * .05 * H, o.hy};
+            if (t > 11.35 && t < THROWN) tomato(held(t), .065 * ease((t - 11.35) / .15)); else if (t >= THROWN && t < SPLASH) { double u = span01(t, THROWN, SPLASH); tomato({from.x + (face0.x - from.x) * u, from.y + (face0.y - from.y) * u - 1.5 * u * (1 - u) * H}, .065); }
             if (t >= SPLASH) {
                 double q = (t - SPLASH) / .45, w = ease((16.2 - t) / 1.8); if (q < 1) for (int i = 0; i < 8; i++) { double b = 2 * PI * i / 8; oval({face0.x + .34 * q * H * std::cos(b), face0.y + (.26 * std::sin(b) + .3 * q) * q * H}, .024, .024, 0xDE3B2B, true, true, 1 - q); }
                 if (w > .03) { oval(face0, .085 * w, .08 * w, 0xDE3B2B, true, false); for (int i = 0; i < 5; i++) { double b = 2 * PI * i / 5 + .4; oval({face0.x + .075 * w * H * std::cos(b), face0.y + .075 * w * H * std::sin(b)}, .034 * w, .034 * w, 0xDE3B2B, true, false); } double d = std::min(.16, .07 * (t - SPLASH)) * w; line({{face0.x + .03 * H, face0.y + .06 * H}, {face0.x + .03 * H, face0.y + .06 * H + d * H}}, 0xDE3B2B, .03 * w, true, false); oval({face0.x - .02 * H, face0.y - .02 * H}, .014 * w, .014 * w, 0xF7E3A1, true, false); }
