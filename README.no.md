@@ -85,7 +85,7 @@ Klikk på ikonet ved klokka. Det kan ligge bak den lille pilen (^).
 | **Generelt** | |
 | Språk | norsk, engelsk eller tysk. **Automatisk** (standard) følger språket i Windows, og er det et annet språk, blir det engelsk. Snakkebobler du har skrevet selv, blir ikke endret |
 | Start med Windows | starter ham sammen med PC-en |
-| Hurtigtaster | fra start er det Ctrl+Alt+S for å finne på noe, Ctrl+Alt+P for pause (samme tast henter ham fram igjen) og Ctrl+Alt+Q for å avslutte |
+| Hurtigtaster | fra start er det Ctrl+Alt+S for å finne på noe, Ctrl+Alt+P for pause (samme tast henter ham fram igjen) og Ctrl+Alt+Q for å avslutte. Skriver en av dem et tegn på tastaturet ditt, slik AltGr+Q gir @ på et tysk tastatur, brukes Ctrl+Alt+F10, F11 eller F12 i stedet |
 | Oppdater automatisk | installerer nye versjoner av seg selv. Er av fra start |
 | Se etter ny versjon | sjekker med en gang og tilbyr å oppdatere |
 | Vis velkomsten | han hilser og forteller hvordan han virker, slik han gjør aller første gang han starter |
@@ -100,9 +100,13 @@ Vil du slippe å tenke på det, slår du på **Oppdater automatisk**. Da oppdate
 
 For å se etter nye versjoner henter programmet filen `version.h` herfra omtrent én gang i døgnet. Det sender ingen opplysninger om deg, og det installerer aldri noe uten at du velger det eller har slått på **Oppdater automatisk**.
 
+## Feil og tilbakemelding
+
+Fant du en feil, eller har du en idé? [Skriv til oss på GitHub](https://github.com/K-blip7/strekmann/issues/new). Du trenger en gratis konto der, og alle kan lese det du skriver. Fortell gjerne hva som skjedde og hvilken versjon du har. Har han stoppet av seg selv, hjelper det å legge ved loggen. Du finner alt dette i **Innstillinger…** under **Generelt**, med knappen **Om Strekmann…**.
+
 ## Fjerne ham
 
-Slå av **Start med Windows** i **Innstillinger…**, velg **Avslutt** i menyen og slett `Strekmann.exe`. Innstillingene ligger i mappen `%APPDATA%\Strekmann`, som også kan slettes.
+Slå av **Start med Windows** i **Innstillinger…**, velg **Avslutt** i menyen og slett `Strekmann.exe`. Innstillingene ligger i mappen `%APPDATA%\Strekmann`, som også kan slettes. Der ligger også `logg.txt`, som viser når han startet og hvorfor han stoppet. Den blir på PC-en.
 
 ## Bygge selv
 

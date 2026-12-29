@@ -38,6 +38,7 @@ static const Word words[] = {
     {L"Prøver å fange musa (ikke på Stille)", L"Tries to catch the mouse (not when Still)", L"Versucht, die Maus zu fangen (nicht bei Still)"}, {L"Rediger snakkebobler…", L"Edit speech bubbles…", L"Sprechblasen ändern…"},
     {L"Språk", L"Language", L"Sprache"}, {L"Automatisk", L"Automatic", L"Automatisch"}, {L"Oppstart", L"Startup", L"Start"}, {L"Start med Windows", L"Start with Windows", L"Mit Windows starten"},
     {L"Hurtigtaster", L"Hotkeys", L"Tastenkürzel"}, {L"Pause", L"Pause", L"Pause"}, {L"Ingen", L"None", L"Keine"},
+    {L"Den hurtigtasten skriver et tegn på tastaturet ditt. Velg en annen.", L"That hotkey types a character on your keyboard. Please choose another one.", L"Dieses Tastenkürzel schreibt auf deiner Tastatur ein Zeichen. Bitte wähle ein anderes."},
     {L"Den hurtigtasten er allerede i bruk av et annet program. Velg en annen.", L"That hotkey is already used by another program. Please choose another one.", L"Dieses Tastenkürzel wird schon von einem anderen Programm benutzt. Bitte wähle ein anderes."},
     {L"Oppdatering", L"Updates", L"Updates"}, {L"Oppdater automatisk", L"Update automatically", L"Automatisch aktualisieren"}, {L"Se etter ny versjon", L"Check for updates", L"Nach Updates suchen"},
     {L"Du har versjon %1", L"You have version %1", L"Du hast Version %1"}, {L"Versjon %1 er klar", L"Version %1 is ready", L"Version %1 ist da"},
@@ -62,6 +63,13 @@ static const Word words[] = {
     // the welcome
     {L"Hei! Jeg bor her nå.", L"Hi! I live here now.", L"Hallo! Ich wohne jetzt hier."}, {L"Klikk på ikonet mitt ved klokka hvis du vil endre noe.", L"Click my icon next to the clock if you want to change something.", L"Klick auf mein Symbol neben der Uhr, wenn du etwas ändern willst."},
     {L"Trykk %1, så finner jeg på noe!", L"Press %1 and I'll come up with something!", L"Drück %1, dann fällt mir etwas ein!"}, {L"Velg «Gjør noe nå» i menyen, så finner jeg på noe!", L"Choose “Do something now” in the menu and I'll come up with something!", L"Wähle „Jetzt etwas machen“ im Menü, dann fällt mir etwas ein!"},
+    // about
+    {L"Om Strekmann", L"About Strekmann", L"Über Strekmann"}, {L"Om Strekmann…", L"About…", L"Über…"},
+    {L"En liten strekmann som bor på skjermen din. Han går på vinduene, klatrer, danser og finner på ting. Han er gratis, og han sender ingen opplysninger om deg.", L"A little stick man who lives on your screen. He walks on your windows, climbs, dances and comes up with things. He is free, and he sends no information about you.", L"Ein kleines Strichmännchen, das auf deinem Bildschirm wohnt. Es läuft auf den Fenstern, klettert, tanzt und lässt sich etwas einfallen. Es ist kostenlos und sendet keine Informationen über dich."},
+    {L"Les mer", L"Read more", L"Mehr erfahren"}, {L"Åpner bruksanvisningen på GitHub", L"Opens the instructions on GitHub", L"Öffnet die Anleitung auf GitHub"},
+    {L"Meld fra om feil eller gi tilbakemelding", L"Report a problem or give feedback", L"Fehler melden oder Feedback geben"}, {L"Åpner et skjema på GitHub. Du trenger en gratis konto der, og alle kan lese det du skriver", L"Opens a form on GitHub. You need a free account there, and everyone can read what you write", L"Öffnet ein Formular auf GitHub. Du brauchst dort ein kostenloses Konto, und alle können deinen Text lesen"},
+    {L"Vis loggen", L"Show the log", L"Protokoll anzeigen"}, {L"Viser når han startet og hvorfor han stoppet", L"Shows when he started and why he stopped", L"Zeigt, wann er gestartet ist und warum er aufgehört hat"},
+    {L"Hva skjedde, eller hva ønsker du deg?", L"What happened, or what would you like?", L"Was ist passiert, oder was wünschst du dir?"},
     // the shock when the charger is plugged in
     {L"Få støt", L"Get a shock", L"Einen Schlag bekommen"}, {L"Får støt når laderen settes inn", L"Gets a shock when you plug in the charger", L"Bekommt einen Schlag beim Einstecken"},
     {L"Au! Det merket jeg!", L"Ouch! I felt that!", L"Au! Das hab ich gespürt!"}, {L"Hvem satte inn den?!", L"Who plugged that in?!", L"Wer hat das eingesteckt?!"}, {L"Rumpa mi er 100 % ladet!", L"My bum is 100% charged!", L"Mein Po ist zu 100 % geladen!"},

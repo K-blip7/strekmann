@@ -87,7 +87,7 @@ Klicke auf das Symbol neben der Uhr. Es kann hinter dem kleinen Pfeil (^) liegen
 | **Allgemein** | |
 | Sprache | Deutsch, Englisch oder Norwegisch. **Automatisch** (Standard) richtet sich nach der Sprache von Windows; ist das eine andere Sprache, spricht er Englisch. Sprechblasen, die du selbst geschrieben hast, werden nicht geändert |
 | Mit Windows starten | startet ihn zusammen mit dem PC |
-| Tastenkürzel | am Anfang Strg+Alt+S, damit er etwas macht, Strg+Alt+P für Pause (dieselbe Taste holt ihn zurück) und Strg+Alt+Q zum Beenden |
+| Tastenkürzel | am Anfang Strg+Alt+S, damit er etwas macht, Strg+Alt+P für Pause (dieselbe Taste holt ihn zurück) und Strg+Alt+Q zum Beenden. Schreibt eines davon auf deiner Tastatur ein Zeichen, so wie AltGr+Q das @ auf einer deutschen, wird stattdessen Strg+Alt+F10, F11 oder F12 benutzt |
 | Automatisch aktualisieren | installiert neue Versionen von selbst. Am Anfang aus |
 | Nach Updates suchen | sucht sofort und bietet an, zu aktualisieren |
 | Begrüßung zeigen | er sagt Hallo und erklärt, wie er funktioniert, so wie beim allerersten Start |
@@ -102,9 +102,13 @@ Willst du nicht daran denken müssen, schaltest du **Automatisch aktualisieren**
 
 Um nach neuen Versionen zu suchen, holt das Programm etwa einmal am Tag die Datei `version.h` von hier. Es sendet keine Informationen über dich und installiert nie etwas, außer du wählst es oder hast **Automatisch aktualisieren** eingeschaltet.
 
+## Fehler und Feedback
+
+Einen Fehler gefunden oder eine Idee? [Schreib uns auf GitHub](https://github.com/K-blip7/strekmann/issues/new). Du brauchst dort ein kostenloses Konto, und alle können deinen Text lesen. Erzähl am besten, was passiert ist und welche Version du hast. Hat er von selbst aufgehört, hilft das Protokoll. Das alles findest du in den **Einstellungen…** unter **Allgemein** mit dem Knopf **Über…**.
+
 ## Entfernen
 
-Schalte **Mit Windows starten** in **Einstellungen…** aus, wähle **Beenden** im Menü und lösche `Strekmann.exe`. Die Einstellungen liegen im Ordner `%APPDATA%\Strekmann`, den du auch löschen kannst.
+Schalte **Mit Windows starten** in **Einstellungen…** aus, wähle **Beenden** im Menü und lösche `Strekmann.exe`. Die Einstellungen liegen im Ordner `%APPDATA%\Strekmann`, den du auch löschen kannst. Dort liegt auch `logg.txt`; sie zeigt, wann er gestartet ist und warum er aufgehört hat. Sie bleibt auf deinem PC.
 
 ## Selbst bauen
 

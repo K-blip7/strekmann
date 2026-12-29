@@ -16,7 +16,7 @@
 using namespace Gdiplus;
 
 enum { M_TRAY = WM_APP + 1, M_VERSION, M_FETCHED, HK = 1, HK_ACT, HK_PAUSE,
-       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_SET, C_COL = 200, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000, C_CAP = 1100, C_LANG = 1150, C_MODE = 1160, C_TIME = 1170, C_TAB = 1200, C_SIZE, C_KEYS, C_AKEYS, C_PKEYS, C_VER, C_NOTE, C_LANGS, C_TIMES, C_SHOCK = 1190, C_WHY = 1220, M_REBUILD = WM_APP + 20 };
+       C_QUIT = 100, C_PAUSE, C_AUTO, C_CATCH, C_CUSTOM, C_UPDATE, C_CHECK, C_TEXTS, C_AUTOUPD, C_WELCOME, C_SET, C_COL = 200, C_FALL = 400, C_KEY = 500, C_ACT = 600, C_ANY = 700, C_AKEY = 800, C_LEVEL = 900, C_PKEY = 1000, C_CAP = 1100, C_LANG = 1150, C_MODE = 1160, C_TIME = 1170, C_TAB = 1200, C_SIZE, C_KEYS, C_AKEYS, C_PKEYS, C_VER, C_NOTE, C_LANGS, C_TIMES, C_SHOCK = 1190, C_ABOUT, C_WHY = 1220, M_REBUILD = WM_APP + 20 };
 struct ColorItem { const wchar_t* n; COLORREF c; };
 static const ColorItem cols[] = {{L"Svart",RGB(25,25,28)},{L"Hvit",RGB(250,250,250)},{L"Rød",RGB(214,45,45)},{L"Oransje",RGB(240,130,20)},
     {L"Gul",RGB(250,205,30)},{L"Grønn",RGB(40,160,75)},{L"Blå",RGB(35,105,215)},{L"Lilla",RGB(130,70,200)},{L"Rosa",RGB(235,95,160)}};
@@ -64,6 +64,7 @@ static void save() {
     auto w = [](const wchar_t* k, int v) { WritePrivateProfileStringW(L"Strekmann", k, std::to_wstring(v).c_str(), ini.c_str()); };
     w(L"Farge", (int)color); w(L"Storrelse", size_); w(L"Fallgrense", limit_); w(L"Hurtigtast", key_); w(L"HurtigtastFinnPaa", akey); w(L"HurtigtastPause", pkey); w(L"Aktivitetsnivaa", level); w(L"FangMusa", sim.catchMouse); w(L"StotFraLader", shocks); w(L"OppdaterAutomatisk", autoUpd); w(L"Nisselue", cap_); w(L"Spraak", wantLang); w(L"Modus", sim.mode); for (auto& k : times) w(k.key, k.now);
 }
+static bool writes(int vk);
 static void load() {
     wchar_t p[MAX_PATH]; SHGetFolderPathW(0, CSIDL_APPDATA, 0, 0, p);
     ini = std::wstring(p) + L"\\Strekmann"; firstTime = CreateDirectoryW(ini.c_str(), 0) != 0; ini += L"\\innstillinger.ini";
@@ -72,6 +73,7 @@ static void load() {
     limit_ = std::clamp(r(L"Fallgrense", 1200), 200, 9000); key_ = r(L"Hurtigtast", 'Q'); akey = r(L"HurtigtastFinnPaa", 'S'); pkey = r(L"HurtigtastPause", 'P'); level = std::clamp(r(L"Aktivitetsnivaa", r(L"Aktivitet", 1) >= 2 ? 4 : 1), 0, 4);      // before 1.13 the levels were others
     wchar_t bags[512]; GetPrivateProfileStringW(L"Strekmann", L"Bunke", L"", bags, 512, ini.c_str()); std::string bs; for (wchar_t* q = bags; *q; q++) bs += (char)*q; sim.unpackBags(bs);
     sim.setLevel(level); sim.catchMouse = r(L"FangMusa", 1) != 0; shocks = r(L"StotFraLader", 1) != 0; autoUpd = r(L"OppdaterAutomatisk", 0) != 0; cap_ = std::clamp(r(L"Nisselue", 1), 0, 2); wantLang = std::clamp(r(L"Spraak", 0), 0, 3); pickLang();
+    if (writes(key_)) key_ = VK_F12; if (writes(akey)) akey = VK_F11; if (writes(pkey)) pkey = VK_F10;      // must never stand in the way of what the user writes, or quit by mistake
     for (auto& k : times) k.now = std::clamp(r(k.key, k.now), 1, 600);
     setTimes(); if (int mo = std::clamp(r(L"Modus", 0), 0, 2)) sim.setMode(mo);
 }
@@ -82,19 +84,41 @@ static void setAuto(bool on) {
     wchar_t p[MAX_PATH]; GetModuleFileNameW(0, p, MAX_PATH); std::wstring q = L"\"" + std::wstring(p) + L"\"";
     RegSetKeyValueW(HKEY_CURRENT_USER, RUNKEY, L"Strekmann", REG_SZ, q.c_str(), DWORD((q.size() + 1) * 2));
 }
+// logg.txt beside the settings: when he started and why he stopped. It never leaves the PC
+static const wchar_t* bye = L"avsluttet av Windows eller et annet program";
+static void note(const std::wstring& what) {
+    if (ini.empty()) return; std::wstring f = ini.substr(0, ini.rfind(L'\\')) + L"\\logg.txt"; SYSTEMTIME t; GetLocalTime(&t); char b[400], u[300] = "";
+    WIN32_FILE_ATTRIBUTE_DATA a; if (GetFileAttributesExW(f.c_str(), GetFileExInfoStandard, &a) && a.nFileSizeLow > 40000) MoveFileExW(f.c_str(), (f + L".gammel").c_str(), MOVEFILE_REPLACE_EXISTING);
+    WideCharToMultiByte(CP_UTF8, 0, what.c_str(), -1, u, sizeof u - 1, 0, 0); int n = snprintf(b, sizeof b, "%04d-%02d-%02d %02d:%02d:%02d  %s  %s\r\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, VER_TEXT, u);
+    HANDLE h = CreateFileW(f.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_ALWAYS, 0, 0); DWORD k; if (h != INVALID_HANDLE_VALUE) { WriteFile(h, b, (DWORD)std::min(n, (int)sizeof b - 1), &k, 0); CloseHandle(h); }
+}
+static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
+    static bool once = false; if (once) return EXCEPTION_CONTINUE_SEARCH; once = true; wchar_t b[120];
+    swprintf(b, 120, L"KRASJET: kode %08lX ved %llX, tilstand %d", e->ExceptionRecord->ExceptionCode, (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - (char*)GetModuleHandleW(0)), (int)sim.st); note(b); return EXCEPTION_CONTINUE_SEARCH;
+}
+// Ctrl+Alt is the same as AltGr. Does that key write something on one of the user's keyboards, like @ on a German Q?
+static bool writes(int vk) {
+#ifdef STREK_TEST
+    if (auto e = _wgetenv(L"STREK_ALTGR")) return vk == e[0];
+#endif
+    HKL l[32]; int n = vk ? GetKeyboardLayoutList(32, l) : 0; BYTE down[256]{}; down[VK_CONTROL] = down[VK_LCONTROL] = down[VK_MENU] = down[VK_RMENU] = 0x80;
+    for (int i = 0; i < n; i++) { wchar_t c[8] = L""; int k = ToUnicodeEx(vk, MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC, l[i]), down, c, 8, 4, l[i]); if (k < 0 || (k > 0 && c[0] > 32)) return true; }
+    return false;
+}
+static void dropKeys() { for (int k : {HK, HK_ACT, HK_PAUSE}) UnregisterHotKey(hwnd, k); }
 static void setKey() {
     UnregisterHotKey(hwnd, HK);
-    hotkeyOk = !key_ || RegisterHotKey(hwnd, HK, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, key_);
+    hotkeyOk = !key_ || (!writes(key_) && RegisterHotKey(hwnd, HK, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, key_));
     UnregisterHotKey(hwnd, HK_ACT);
-    akeyOk = !akey || RegisterHotKey(hwnd, HK_ACT, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, akey);
+    akeyOk = !akey || (!writes(akey) && RegisterHotKey(hwnd, HK_ACT, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, akey));
     UnregisterHotKey(hwnd, HK_PAUSE);
-    pkeyOk = !pkey || RegisterHotKey(hwnd, HK_PAUSE, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, pkey);
+    pkeyOk = !pkey || (!writes(pkey) && RegisterHotKey(hwnd, HK_PAUSE, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, pkey));
 }
 
 // ---- newer version? version.h is read from GitHub once a day; the program itself is fetched when the user asks,
 // or right after he has started if "Oppdater automatisk" is on ----
 static const wchar_t* PAGE[LANGS] = {L"https://github.com/K-blip7/strekmann/blob/main/README.no.md#last-ned", L"https://github.com/K-blip7/strekmann#download", L"https://github.com/K-blip7/strekmann/blob/main/README.de.md#herunterladen"};
-static const wchar_t* MUTEX = L"Local\\StrekmannEnkel";
+static const wchar_t *MUTEX = L"Local\\StrekmannEnkel", *ALIVE = L"Local\\StrekmannErOppe";
 static int newest; static ULONGLONG checked;    // major * 1000 + minor; time of the last answer
 static bool fetching, asking, silent; static HANDLE mutex;     // silent: an automatic update, which never shows a message
 static ULONGLONG born, STARTUP = 10 * 60 * 1000;       // counts as "at startup": the network may come late
@@ -224,17 +248,21 @@ static void finishUpdate(int bad, DWORD e) {
         bad = NO_SWAP;
         if (!(e = patiently(12, [&] { return MoveFileExW(me.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING); }))) {   // a running program may be renamed, not overwritten
             if (!(e = patiently(12, [&] { return MoveFileExW(fresh.c_str(), me.c_str(), 0); }))) {
-                bad = STOPPED; save(); carryOver(); CloseHandle(mutex); mutex = 0;                                         // lets the new one in
+                bad = STOPPED; note(L"oppdaterer til " + verText(newest)); save(); carryOver(); dropKeys(); HANDLE alive = CreateEventW(0, TRUE, FALSE, ALIVE); if (alive) ResetEvent(alive); CloseHandle(mutex); mutex = 0;                                         // lets the new one in
                 STARTUPINFOW si{}; si.cb = sizeof si; PROCESS_INFORMATION pi{}; std::wstring cmd = L"\"" + me + L"\"";
                 e = patiently(8, [&] { return CreateProcessW(me.c_str(), &cmd[0], 0, 0, FALSE, 0, 0, 0, &si, &pi); });
-                if (!e) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); DestroyWindow(hwnd); return; }
+                if (!e) {                      // stays until the new one says that it is up and running
+                    HANDLE both[2] = {pi.hProcess, alive}; DWORD x = 0; if (WaitForMultipleObjects(alive ? 2 : 1, both, FALSE, 20000) == WAIT_OBJECT_0) { GetExitCodeProcess(pi.hProcess, &x); e = x ? x : ERROR_PROCESS_ABORTED; }
+                    CloseHandle(pi.hThread); CloseHandle(pi.hProcess); if (!e) { if (alive) CloseHandle(alive); bye = L"oppdatert, den nye har tatt over"; DestroyWindow(hwnd); return; }
+                }
+                if (alive) CloseHandle(alive); setKey(); QueryPerformanceCounter(&prevT);
                 mutex = CreateMutexW(0, FALSE, MUTEX); WritePrivateProfileStringW(L"Strekmann", L"Fortsett", 0, ini.c_str()); patiently(12, [&] { return MoveFileExW(me.c_str(), fresh.c_str(), MOVEFILE_REPLACE_EXISTING); });
             }
             patiently(12, [&] { return MoveFileExW(old.c_str(), me.c_str(), 0); });
         }
         DeleteFileW(fresh.c_str());
     }
-    why = bad; whyCode = (int)e; nextTry = GetTickCount64() + (bad == NOT_YET ? 10 : 180) * 60000ull;
+    why = bad; whyCode = (int)e; note(std::wstring(L"oppdatering gikk ikke: ") + whyName[bad] + L", feil " + std::to_wstring(e)); nextTry = GetTickCount64() + (bad == NOT_YET ? 10 : 180) * 60000ull;
     if (silent) return;                         // the menu still offers it, and the settings tell why
     std::wstring text = tr(L"Strekmann fikk ikke oppdatert seg selv. Den gamle versjonen virker som før."); text += L"\n\n" + whyText() + L".\n" + tr(bad == NOT_YET ? L"Prøv igjen om noen minutter." : L"Kanskje et antivirusprogram eller nettverket stopper den.");
     if (MessageBoxW(0, (text + L"\n\n" + tr(L"Vil du åpne nedlastingssiden i stedet?")).c_str(), L"Strekmann", MB_YESNO | MB_ICONINFORMATION) == IDYES)
@@ -304,7 +332,7 @@ static void draw() {
     if (nw != cw || nh != ch) {
         if (!mem) mem = CreateCompatibleDC(scr);
         BITMAPINFO b{}; b.bmiHeader = {sizeof(BITMAPINFOHEADER), nw, -nh, 1, 32, BI_RGB};
-        HBITMAP n = CreateDIBSection(scr, &b, DIB_RGB_COLORS, &bits, 0, 0); SelectObject(mem, n); if (dib) DeleteObject(dib); dib = n; cw = nw; ch = nh;
+        HBITMAP n = CreateDIBSection(scr, &b, DIB_RGB_COLORS, &bits, 0, 0); if (!n) { ReleaseDC(0, scr); return; } SelectObject(mem, n); if (dib) DeleteObject(dib); dib = n; cw = nw; ch = nh;
     }
     {
         Bitmap bm(cw, ch, cw * 4, PixelFormat32bppPARGB, (BYTE*)bits); Graphics g(&bm); g.Clear(Color(0, 0, 0, 0)); g.SetSmoothingMode(SmoothingModeAntiAlias);
@@ -488,7 +516,7 @@ static std::wstring tipText() {                  // what the icon by the clock s
 }
 static void tray(DWORD op) {
     NOTIFYICONDATAW d{}; d.cbSize = sizeof d; d.hWnd = owner; d.uID = 1; d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP; d.uCallbackMessage = M_TRAY; d.hIcon = icon;
-    tipNow = tipText(); lstrcpynW(d.szTip, tipNow.c_str(), 128); Shell_NotifyIconW(op, &d);
+    tipNow = tipText(); lstrcpynW(d.szTip, tipNow.c_str(), 128); if (!Shell_NotifyIconW(op, &d) && op == NIM_MODIFY) Shell_NotifyIconW(NIM_ADD, &d);      // the icon was gone, or Windows was too busy when he started
 }
 static void tip() { if (tipText() != tipNow) tray(NIM_MODIFY); }
 static void pause(bool on) {
@@ -549,14 +577,38 @@ static void setLang(int want) {                 // the lines he has from the sta
     wantLang = want; pickLang(); for (int k = 0; k < TALKS; k++) if (!own[k]) { sim.texts[k] = standardTexts(k); sim.lastText[k] = -1; }
     tray(NIM_MODIFY); if (dlg) { dlgWords(); dlgShow(); } if (setw) PostMessageW(setw, M_REBUILD, 0, 0);
 }
+// about: what he is, where to read more, and how to tell about something that is wrong
+static std::wstring webText(const std::wstring& s) {
+    char u[1200] = ""; WideCharToMultiByte(CP_UTF8, 0, s.c_str(), -1, u, sizeof u - 1, 0, 0); std::wstring o; wchar_t h[4];
+    for (unsigned char* c = (unsigned char*)u; *c; c++) if (isalnum(*c)) o += (wchar_t)*c; else { swprintf(h, 4, L"%%%02X", *c); o += h; } return o;
+}
+static void about() {
+    static const wchar_t* READ[LANGS] = {L"https://github.com/K-blip7/strekmann/blob/main/README.no.md", L"https://github.com/K-blip7/strekmann#readme", L"https://github.com/K-blip7/strekmann/blob/main/README.de.md"};
+    static bool open = false; if (open) return; open = true;
+    std::wstring title = tr(L"Om Strekmann"), head = L"Strekmann " VER_TEXT, text = tr(L"En liten strekmann som bor på skjermen din. Han går på vinduene, klatrer, danser og finner på ting. Han er gratis, og han sender ingen opplysninger om deg."),
+        a = tr(L"Les mer") + std::wstring(L"\n") + tr(L"Åpner bruksanvisningen på GitHub"), b = tr(L"Meld fra om feil eller gi tilbakemelding") + std::wstring(L"\n") + tr(L"Åpner et skjema på GitHub. Du trenger en gratis konto der, og alle kan lese det du skriver"), c = tr(L"Vis loggen") + std::wstring(L"\n") + tr(L"Viser når han startet og hvorfor han stoppet");
+    TASKDIALOG_BUTTON k[] = {{C_ABOUT, a.c_str()}, {C_ABOUT + 1, b.c_str()}, {C_ABOUT + 2, c.c_str()}}; TASKDIALOGCONFIG t{}; t.cbSize = sizeof t; t.hwndParent = setw; t.hInstance = hi; t.dwFlags = TDF_USE_COMMAND_LINKS | TDF_USE_HICON_MAIN | TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
+    t.hMainIcon = icon; t.pszWindowTitle = title.c_str(); t.pszMainInstruction = head.c_str(); t.pszContent = text.c_str(); t.cButtons = 3; t.pButtons = k; t.dwCommonButtons = TDCBF_CLOSE_BUTTON; t.nDefaultButton = IDCLOSE;
+    typedef HRESULT (WINAPI *F)(const TASKDIALOGCONFIG*, int*, int*, BOOL*); F f = (F)(void*)GetProcAddress(GetModuleHandleW(L"comctl32.dll"), "TaskDialogIndirect"); int got = 0;
+    if (!f || FAILED(f(&t, &got, 0, 0))) got = MessageBoxW(setw, (head + L"\n\n" + text + L"\n\n" + a + L"?").c_str(), title.c_str(), MB_YESNO | MB_ICONINFORMATION) == IDYES ? C_ABOUT : 0;
+    open = false; if (quitting) return; std::wstring go;
+    if (got == C_ABOUT) go = READ[lang];
+    else if (got == C_ABOUT + 1) go = L"https://github.com/K-blip7/strekmann/issues/new?body=" + webText(tr(L"Hva skjedde, eller hva ønsker du deg?") + std::wstring(L"\n\n\n\nStrekmann " VER_TEXT));
+    else if (got == C_ABOUT + 2) go = ini.substr(0, ini.rfind(L'\\')) + L"\\logg.txt";
+    if (!go.empty()) ShellExecuteW(0, L"open", go.c_str(), 0, 0, SW_SHOWNORMAL);
+}
 static void command(int c) {
-    if (c == C_QUIT) { DestroyWindow(hwnd); return; }
+#ifdef STREK_TEST
+    if (c == 9999) *(volatile int*)8 = 1;        // tries the note about a crash
+#endif
+    if (c == C_QUIT) { bye = L"avsluttet fra menyen"; DestroyWindow(hwnd); return; }
     if (c == C_PAUSE) { pause(!paused); return; }
     if (c == C_UPDATE) { startUpdate(); return; }
     if (c == C_SET) { settings(); return; }
     if (c == C_TEXTS) { editTexts(); return; }
     if (c == C_WELCOME) { if (paused) pause(false); welcome(); return; }
     if (c == C_CHECK) { askVersion(); return; }
+    if (c == C_ABOUT) { about(); return; }
     if (c == C_AUTO) { setAuto(!autoOn()); return; }
     if (c == C_ANY) { if (paused) pause(false); sim.askAny(); return; }
     if (c >= C_ACT && c < C_ACT + ACTS) { if (paused) pause(false); sim.ask(acts[c - C_ACT].s, acts[c - C_ACT].v); return; }
@@ -569,7 +621,7 @@ static void command(int c) {
     }
     else if ((c >= C_KEY && c < C_KEY + 4) || (c >= C_AKEY && c < C_AKEY + 4) || (c >= C_PKEY && c < C_PKEY + 4)) {
         bool hide = c >= C_PKEY, act = !hide && c >= C_AKEY; if (hide) pkey = pkeys[c - C_PKEY].v; else if (act) akey = akeys[c - C_AKEY].v; else key_ = keys[c - C_KEY].v;
-        setKey(); if (!(hide ? pkeyOk : act ? akeyOk : hotkeyOk)) MessageBoxW(setw, tr(L"Den hurtigtasten er allerede i bruk av et annet program. Velg en annen."), L"Strekmann", MB_ICONINFORMATION);
+        setKey(); if (!(hide ? pkeyOk : act ? akeyOk : hotkeyOk)) MessageBoxW(setw, tr(writes(hide ? pkey : act ? akey : key_) ? L"Den hurtigtasten skriver et tegn på tastaturet ditt. Velg en annen." : L"Den hurtigtasten er allerede i bruk av et annet program. Velg en annen."), L"Strekmann", MB_ICONINFORMATION);
     }
     else if (c >= C_LEVEL && c < C_LEVEL + 5) { level = levels[c - C_LEVEL].v; sim.setLevel(level); }
     else if (c >= C_MODE && c < C_MODE + 3) { if (paused) pause(false); sim.setMode(modes[c - C_MODE].v); }
@@ -646,7 +698,7 @@ static void setBuild(int dpi) {                  // all text goes through tr() i
     head(L"Hurtigtaster", 154); struct { const wchar_t* n; const IntItem* k; int id; } hk[] = {{L"Finn på noe", akeys, C_AKEYS}, {L"Pause", pkeys, C_PKEYS}, {L"Avslutt", keys, C_KEYS}};
     for (int i = 0; i < 3; i++) { add(L"STATIC", hk[i].n, WS_GROUP, 30, 181 + 31 * i, 118, 22, 0); HWND c = list(177 + 31 * i, hk[i].id); for (int j = 0; j < 4; j++) SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)tr(hk[i].k[j].n)); }
     head(L"Oppdatering", 276); add(L"BUTTON", L"Oppdater automatisk", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 30, 297, 300, 24, C_AUTOUPD); button(L"Se etter ny versjon", 30, 323, 170, C_CHECK); add(L"STATIC", L"", 0, 212, 328, 184, 22, C_VER); add(L"STATIC", L"", 0, 30, 356, 368, 20, C_WHY);
-    head(L"Hjelp", 387, 100); button(L"Vis velkomsten", 150, 381, 150, C_WELCOME);
+    head(L"Hjelp", 387, 100); button(L"Vis velkomsten", 98, 381, 152, C_WELCOME); button(L"Om Strekmann…", 254, 381, 144, C_ABOUT);
     page = -1; add(L"BUTTON", L"Lukk", WS_TABSTOP | WS_GROUP | BS_DEFPUSHBUTTON, 308, 430, 100, 30, IDCANCEL);
     auto last = [](HWND k) { SetWindowPos(k, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); };       // the order for the keyboard; the tab must lie behind the rest
     for (auto& p : setPage) for (HWND k : p) last(k); last(GetDlgItem(setw, IDCANCEL)); last(tab);
@@ -715,16 +767,17 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case M_VERSION: gotVersion((int)w, l != 0); setSync(); return 0;
     case M_FETCHED: finishUpdate((int)w, (DWORD)l); setSync(); return 0;
-    case WM_TIMER: if (h == owner && w == 2) { if (autoUpd && !checked && GetTickCount64() - born < STARTUP) checkVersion(); updateByItself(); } else if (h == owner) checkVersion(); else if (!paused) tick(); return 0;
+    case WM_CLOSE: return 0;                    // only the menu and the hotkey end him, not Alt+F4 on a window nobody sees
+    case WM_TIMER: if (h == owner && w == 2) { tray(NIM_MODIFY); if (autoUpd && !checked && GetTickCount64() - born < STARTUP) checkVersion(); updateByItself(); } else if (h == owner) checkVersion(); else if (!paused) tick(); return 0;
     case WM_MEASUREITEM: if (((MEASUREITEMSTRUCT*)l)->CtlType == ODT_MENU) { newsSize((MEASUREITEMSTRUCT*)l); return TRUE; } break;
     case WM_DRAWITEM: if (((DRAWITEMSTRUCT*)l)->CtlType == ODT_MENU) { newsDraw((DRAWITEMSTRUCT*)l); return TRUE; } break;
     case M_TRAY: if (LOWORD(l) == WM_RBUTTONUP || LOWORD(l) == WM_LBUTTONUP) menu(); return 0;
     case WM_COMMAND: command(LOWORD(w)); setSync(); return 0;
-    case WM_HOTKEY: if (w == HK_ACT) command(C_ANY); else if (w == HK_PAUSE) command(C_PAUSE); else DestroyWindow(h); return 0;
+    case WM_HOTKEY: if (w == HK_ACT) command(C_ANY); else if (w == HK_PAUSE) command(C_PAUSE); else { bye = L"avsluttet med hurtigtasten"; DestroyWindow(h); } return 0;
     case WM_NCHITTEST: return HTTRANSPARENT;
-    case WM_DESTROY: if (h == hwnd) { if (bub) DestroyWindow(bub); if (dlg) DestroyWindow(dlg); if (setw) DestroyWindow(setw); quitting = true; KillTimer(h, 1); EndMenu(); tray(NIM_DELETE); PostQuitMessage(0); } return 0;
+    case WM_DESTROY: if (h == hwnd) { note(bye); if (bub) DestroyWindow(bub); if (dlg) DestroyWindow(dlg); if (setw) DestroyWindow(setw); quitting = true; KillTimer(h, 1); EndMenu(); tray(NIM_DELETE); PostQuitMessage(0); } return 0;
     case WM_POWERBROADCAST: if (h == owner && w == PBT_APMPOWERSTATUSCHANGE) powerChanged(); return TRUE;
-    case WM_ENDSESSION: if (w && h == owner) tray(NIM_DELETE); return 0;
+    case WM_ENDSESSION: if (w && h == owner) { note(L"Windows avslutter"); tray(NIM_DELETE); } return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
@@ -732,7 +785,7 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
     hi = h; mutex = CreateMutexW(0, FALSE, MUTEX);
     if (GetLastError() == ERROR_ALREADY_EXISTS) { load(); MessageBoxW(0, tr(L"Strekmann kjører allerede. Du finner ikonet ved klokka, kanskje bak den lille pilen (^)."), L"Strekmann", MB_ICONINFORMATION); return 0; }
     GdiplusStartupInput gi; ULONG_PTR gt; GdiplusStartup(&gt, &gi, 0);
-    load(); loadTexts(); if (autoOn()) setAuto(true);           // follows along if the file has been moved
+    SetUnhandledExceptionFilter(crashed); load(); note(L"startet"); loadTexts(); if (autoOn()) setAuto(true);           // follows along if the file has been moved
     icon = (HICON)LoadImageW(h, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
     taskbarMsg = RegisterWindowMessageW(L"TaskbarCreated");
     WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = h; c.lpszClassName = L"StrekmannVindu"; c.hCursor = LoadCursor(0, IDC_ARROW); c.hIcon = icon; RegisterClassW(&c);
@@ -751,6 +804,7 @@ int WINAPI wWinMain(HINSTANCE h, HINSTANCE, LPWSTR, int) {
     if (_wgetenv(L"STREK_SENT")) { STARTUP = 0; look = 2000; }           // as if he had been running for a long time
 #endif
     hadPower = charger(); born = GetTickCount64(); checkVersion(); SetTimer(owner, 1, 3600 * 1000, 0); SetTimer(owner, 2, look, 0);
+    if (HANDLE a = OpenEventW(EVENT_MODIFY_STATE, FALSE, ALIVE)) { SetEvent(a); CloseHandle(a); }          // the old one waits for this after an update
     MSG m; while (!quitting && GetMessageW(&m, 0, 0, 0) > 0) { if ((dlg && IsDialogMessageW(dlg, &m)) || (setw && IsDialogMessageW(setw, &m))) continue; TranslateMessage(&m); DispatchMessageW(&m); }
     GdiplusShutdown(gt); return 0;
 }

@@ -89,7 +89,7 @@ Click the icon next to the clock. It may be behind the small arrow (^).
 | **General** | |
 | Language | English, Norwegian or German. **Automatic** (default) follows the language of Windows, and uses English if that is another language. Speech bubbles you have written yourself are not changed |
 | Start with Windows | starts him together with the PC |
-| Hotkeys | from the start Ctrl+Alt+S for doing something, Ctrl+Alt+P for pause (the same key brings him back) and Ctrl+Alt+Q for quitting |
+| Hotkeys | from the start Ctrl+Alt+S for doing something, Ctrl+Alt+P for pause (the same key brings him back) and Ctrl+Alt+Q for quitting. If one of them types a character on your keyboard, as AltGr+Q gives @ on a German one, Ctrl+Alt+F10, F11 or F12 is used instead |
 | Update automatically | installs new versions by itself. Off by default |
 | Check for updates | checks right away and offers to update |
 | Show the welcome | he says hello and tells you how he works, as he does the very first time he starts |
@@ -104,9 +104,13 @@ If you don't want to think about it, turn on **Update automatically**. He then u
 
 To look for new versions, the program fetches the file `version.h` from here about once a day. It sends no information about you, and it never installs anything unless you choose it or have turned on **Update automatically**.
 
+## Problems and feedback
+
+Found a problem, or have an idea? [Write to us on GitHub](https://github.com/K-blip7/strekmann/issues/new). You need a free account there, and everyone can read what you write. Please tell us what happened and which version you have. If he stopped by himself, it helps to include the log. You will find all of this in **Settings…** under **General**, with the button **About…**.
+
 ## Removing him
 
-Turn off **Start with Windows** in **Settings…**, choose **Quit** in the menu and delete `Strekmann.exe`. The settings are in the folder `%APPDATA%\Strekmann`, which can also be deleted.
+Turn off **Start with Windows** in **Settings…**, choose **Quit** in the menu and delete `Strekmann.exe`. The settings are in the folder `%APPDATA%\Strekmann`, which can also be deleted. It also holds `logg.txt`, which shows when he started and why he stopped. It stays on your PC.
 
 ## Building it yourself
 
